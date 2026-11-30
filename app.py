@@ -190,7 +190,7 @@ elif page == "Organism Database":
     - Escherichia coli
     - Candida albicans
     """)
-  st.caption(
+    st.caption(
         "Strain information and reference images "
         "will be added here."
     )
