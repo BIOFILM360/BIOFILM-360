@@ -181,7 +181,58 @@ elif page == "Crystal Violet Analysis":
             value=35
         )
 
-        hsv = np.array(original.convert("HSV"))
+        st.subheader("2. Select analysis region (ROI)")
+        
+        left, right = st.slider(
+            "Horizontal boundaries (%)",
+            min_value=0,
+            max_value=100,
+            value=(0, 100)
+        )
+
+        top, bottom = st.slider(
+            "Vertical boundaries (%)",
+            min_value=0,
+            max_value=100,
+            value=(0, 100)
+        )
+
+        width, height = original.size
+
+        x1 = int(width * left / 100)
+        x2 = int(width * right / 100)
+        y1 = int(height * top / 100)
+        y2 = int(height * bottom / 100)
+
+        if x2 <= x1 or y2 <= y1:
+            st.error("Please select a valid ROI.")
+            st.stop()
+
+        roi_image = original.crop((x1, y1, x2, y2))
+
+        st.image(
+            roi_image,
+            caption="Selected analysis region",
+            use_container_width=True
+        )
+
+        st.subheader("3. Adjust detection settings")
+
+        hue_range = st.slider(
+            "Violet hue range",
+            min_value=0,
+            max_value=255,
+            value=(175, 235)
+        )
+
+        min_saturation = st.slider(
+            "Minimum colour saturation",
+            min_value=0,
+            max_value=255,
+            value=35
+        )
+
+        hsv = np.array(roi_image.convert("HSV"))
 
         hue = hsv[:, :, 0]
         saturation = hsv[:, :, 1]
@@ -202,7 +253,7 @@ elif page == "Crystal Violet Analysis":
 
         with col1:
             st.image(
-                original,
+                roi_image,
                 caption="Original image",
                 use_container_width=True
             )
