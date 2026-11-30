@@ -252,16 +252,16 @@ elif page == "Crystal Violet Analysis":
             file_name="BIOFILM360PZ_CV_results.csv",
             mime="text/csv"
         )
-
         mask_buffer = BytesIO()
-mask_image.save(mask_buffer, format="PNG")
+        mask_image.save(mask_buffer, format="PNG")
 
-st.download_button(
-    "Download detected mask (PNG)",
-    data=mask_buffer.getvalue(),
-    file_name="BIOFILM360PZ_mask.png",
-    mime="image/png"
-)
+        st.download_button(
+            "Download detected mask (PNG)",
+            data=mask_buffer.getvalue(),
+            file_name="BIOFILM360PZ_mask.png",
+            mime="image/png"
+        )
+        
 # MICROSCOPY PAGE
 elif page == "Microscopy & Morphology":
 
