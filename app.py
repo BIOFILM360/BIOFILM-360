@@ -220,16 +220,18 @@ elif page == "Crystal Violet Analysis":
 
         hue_range = st.slider(
             "Violet hue range",
-            min_value=0,
-            max_value=255,
-            value=(175, 235)
+            0,
+            179,
+            value=(175, 179),
+            key="violet_hue_range"
         )
 
         min_saturation = st.slider(
             "Minimum colour saturation",
             min_value=0,
             max_value=255,
-            value=35
+            value=35,
+            key="minimum_colour_saturation"
         )
 
         hsv = np.array(roi_image.convert("HSV"))
