@@ -1,4 +1,6 @@
 import streamlit as st
+import numpy as np
+from PIL import Image
 
 # ---------------------------------
 # BIOFILM 360 - Main Website
@@ -139,15 +141,127 @@ elif page == "Crystal Violet Analysis":
 
     st.title("Crystal Violet Analysis")
     st.write(
-        "This module will measure biofilm-associated "
-        "image features."
+        "Analyse Crystal Violet-stained biofilm images "
+        "using adjustable colour segmentation."
     )
 
-    st.info(
-        "Image segmentation and automatic measurements "
-        "will be added in the next development stage."
+    st.warning(
+        "This first version measures image-associated "
+        "staining, not bacterial viability."
     )
 
+    uploaded_file = st.file_uploader(
+        "Upload a Crystal Violet image",
+        type=["png", "jpg", "jpeg"],
+        key="cv_upload"
+    )
+
+    if uploaded_file is not None:
+
+        original = Image.open(uploaded_file).convert("RGB")
+        rgb = np.array(original)
+
+        st.subheader("1. Original image")
+        st.image(original, use_container_width=True)
+
+        st.subheader("2. Adjust detection settings")
+
+        hue_range = st.slider(
+            "Violet hue range",
+            min_value=0,
+            max_value=255,
+            value=(175, 235)
+        )
+
+        min_saturation = st.slider(
+            "Minimum colour saturation",
+            min_value=0,
+            max_value=255,
+            value=35
+        )
+
+        hsv = np.array(original.convert("HSV"))
+
+        hue = hsv[:, :, 0]
+        saturation = hsv[:, :, 1]
+
+        mask = (
+            (hue >= hue_range[0]) &
+            (hue <= hue_range[1]) &
+            (saturation >= min_saturation)
+        )
+
+        mask_image = Image.fromarray(
+            (mask * 255).astype(np.uint8)
+        )
+
+        st.subheader("3. Detected staining mask")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.image(
+                original,
+                caption="Original image",
+                use_container_width=True
+            )
+
+        with col2:
+            st.image(
+                mask_image,
+                caption="Detected violet regions (white)",
+                use_container_width=True
+            )
+
+        total_pixels = mask.size
+        stained_pixels = int(np.count_nonzero(mask))
+
+        coverage = (
+            stained_pixels / total_pixels
+        ) * 100
+
+        st.subheader("4. Image measurements")
+
+        m1, m2, m3 = st.columns(3)
+
+        m1.metric("Total pixels", f"{total_pixels:,}")
+        m2.metric("Detected pixels", f"{stained_pixels:,}")
+        m3.metric("Detected coverage", f"{coverage:.2f}%")
+
+        st.caption(
+            "Coverage = detected violet pixels / total image "
+            "pixels × 100. This version analyses the whole "
+            "image; ROI selection will be added later."
+        )
+
+        st.subheader("5. Download results")
+
+        csv_data = (
+            "Measurement,Value\n"
+            f"Total pixels,{total_pixels}\n"
+            f"Detected pixels,{stained_pixels}\n"
+            f"Detected coverage percentage,{coverage:.2f}\n"
+            f"Hue lower limit,{hue_range[0]}\n"
+            f"Hue upper limit,{hue_range[1]}\n"
+            f"Minimum saturation,{min_saturation}\n"
+        )
+
+        st.download_button(
+            "Download measurements (CSV)",
+            data=csv_data,
+            file_name="BIOFILM360PZ_CV_results.csv",
+            mime="text/csv"
+        )
+
+        mask_buffer = BytesIO()
+mask_image.save(mask_buffer, format="PNG")
+
+st.download_button(
+    "Download detected mask (PNG)",
+    data=mask_buffer.getvalue(),
+    file_name="BIOFILM360PZ_mask.png",
+    mime="image/png"
+)
 # MICROSCOPY PAGE
 elif page == "Microscopy & Morphology":
 
