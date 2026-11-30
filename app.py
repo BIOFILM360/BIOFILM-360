@@ -1,6 +1,7 @@
 import streamlit as st
 import numpy as np
 from PIL import Image
+from io import BytesIO
 
 # ---------------------------------
 # BIOFILM 360 - Main Website
