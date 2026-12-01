@@ -547,11 +547,7 @@ elif page == "AI Laboratory":
 # ---------------------------------
 elif page == "Organism Database":
     st.title("Organism Database")
-    st.write("""
-    - Staphylococcus aureus
-    - Escherichia coli
-    - Candida albicans
-    """)
+    st.write(""" - Staphylococcus aureus - Escherichia coli - Candida albicans """)
     st.caption(
         "Strain information and reference images will be added here."
     )
@@ -562,11 +558,7 @@ elif page == "Organism Database":
 # ---------------------------------
 elif page == "Treatment Database":
     st.title("Treatment Database")
-    st.write("""
-    - Untreated control
-    - Probiotic preparations
-    - Antibiotics
-    """)
+    st.write(""" - Untreated control - Probiotic preparations - Antibiotics """)
     st.caption(
         "Treatment details will be entered from approved experimental records."
     )
@@ -591,3 +583,4 @@ elif page == "About the Project":
     st.write(""" BIOFILM 360 is a research prototype combining optical image analysis, microbial morphology assessment and AI-assisted research. Its purpose is to investigate biofilm-associated changes following probiotic and antibiotic exposure. """)
     st.caption(
         "Research tool only. AI outputs require validation and human review."
+    )
