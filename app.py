@@ -151,7 +151,7 @@ def load_ai_model(task):
 
 
 # -------------------- NAVIGATION --------------------
-st.sidebar.title("🔬 BIOFILM360PZ")
+st.sidebar.title("🔬 BIOFILM360")
 st.sidebar.caption("Integrated Biofilm Research Platform · Full platform build")
 page = st.sidebar.radio("Navigate", [
     "Home", "Research Sample Identification", "Image Upload", "Image Library",
@@ -166,7 +166,7 @@ st.sidebar.caption("AI predictions are experimental and depend on labelled train
 
 # -------------------- HOME --------------------
 if page == "Home":
-    st.title("🔬 BIOFILM360PZ")
+    st.title("🔬 BIOFILM360")
     st.subheader("Optical Biofilm Assessment · Microbial Morphology · Research Data")
     st.write("A connected workspace for registering research samples, analysing Crystal Violet images, documenting microscopy observations and comparing experimental groups.")
     a = rows("SELECT COUNT(*) AS n FROM samples")[0]["n"]
@@ -923,10 +923,10 @@ elif page == "Data Management":
 
 # -------------------- ABOUT --------------------
 elif page == "About the Project":
-    st.title("About BIOFILM360PZ")
-    st.write("BIOFILM360PZ is a research platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
+    st.title("About BIOFILM360")
+    st.write("BIOFILM360 is a research platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
     st.subheader("Measurement interpretation")
     st.markdown(""" - Crystal Violet stained-area percentage is a threshold-based image metric. - Crystal Violet staining does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a known scale is supplied. - Area conversion assumes square pixels and a valid image calibration. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. """)
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
-    st.caption("BIOFILM360PZ · Integrated research, AI training, segmentation and exploratory transport platform")
+    st.caption("BIOFILM360 · Integrated research, AI training, segmentation and exploratory transport platform")
