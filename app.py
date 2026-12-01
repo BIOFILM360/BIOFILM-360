@@ -542,26 +542,10 @@ elif page == "AI Laboratory":
     )
 
 
-# ---------------------------------
-# ORGANISM DATABASE
-# ---------------------------------
-elif page == "Organism Database":
-    st.title("Organism Database")
-    st.write(""" - Staphylococcus aureus - Escherichia coli - Candida albicans """)
-    st.caption(
-        "Strain information and reference images will be added here."
-    )
-
-
-# ---------------------------------
-# TREATMENT DATABASE
-# ---------------------------------
-elif page == "Treatment Database":
-    st.title("Treatment Database")
-    st.write(""" - Untreated control - Probiotic preparations - Antibiotics """)
-    st.caption(
-        "Treatment details will be entered from approved experimental records."
-    )
+File "/mount/src/biofilm-360/app.py", line 584
+      st.caption(
+                ^
+SyntaxError: '(' was never closed
 
 
 # ---------------------------------
