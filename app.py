@@ -23,10 +23,10 @@ except Exception:
     CANVAS_AVAILABLE = False
 
 # ============================================================
-# BIOFILM360PZ | Integrated research and AI prototype
+# BIOFILM360 | Integrated research and AI prototype
 # ============================================================
 st.set_page_config(
-    page_title="BIOFILM360PZ",
+    page_title="BIOFILM360",
     page_icon="🔬",
     layout="wide",
     initial_sidebar_state="expanded",
