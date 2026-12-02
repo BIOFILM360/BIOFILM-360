@@ -447,118 +447,118 @@ elif page == "Crystal Violet Analysis":
 
         elif mode == "Multi-well analysis (3 × 4)":
             
-        st.write("Configure the 12-well grid.")
-
-            st.caption(
-                "Adjust the grid boundaries and well size "
-                "to fit the circular wells in your image."
-            )
-
-            c1, c2 = st.columns(2)
-
-            with c1:
-                x_start = st.slider(
-                    "First well centre — horizontal (%)",
-                    0, 40, 12, key="mw_x_start"
-                )
-                x_end = st.slider(
-                    "Last well centre — horizontal (%)",
-                    60, 100, 88, key="mw_x_end"
-                )
-
-            with c2:
-                y_start = st.slider(
-                    "First well centre — vertical (%)",
-                    0, 40, 16, key="mw_y_start"
-                )
-                y_end = st.slider(
-                    "Last well centre — vertical (%)",
-                    60, 100, 84, key="mw_y_end"
-                )
-
-            radius_percent = st.slider(
-                "Well radius (% of grid spacing)",
-                25, 49, 42, key="mw_radius"
-            )
-
-            if x_start >= x_end or y_start >= y_end:
-                st.error("Adjust the grid boundaries.")
-                st.stop()
-
-            x_centres = np.linspace(
-                W * x_start / 100,
-                W * x_end / 100,
-                4
-            )
-
-            y_centres = np.linspace(
-                H * y_start / 100,
-                H * y_end / 100,
-                3
-            )
-
-            spacing_x = x_centres[1] - x_centres[0]
-            spacing_y = y_centres[1] - y_centres[0]
-
-            radius = int(
-                min(spacing_x, spacing_y)
-                * radius_percent / 100
-            )
-
-            yy, xx = np.ogrid[:H, :W]
-
-            roi = np.zeros((H, W), dtype=bool)
-            well_masks = []
-            preview = np.asarray(
-                original.convert("RGB")
-            ).copy()
-
-            well_names = [
-                "A1", "A2", "A3", "A4",
-                "B1", "B2", "B3", "B4",
-                "C1", "C2", "C3", "C4"
-            ]
-
-            index = 0
-
-            for cy in y_centres:
-                for cx in x_centres:
-
-                    circle = (
-                        (xx - cx) ** 2
-                        + (yy - cy) ** 2
-                    ) <= radius ** 2
-
-                    well_masks.append(
-                        (well_names[index], circle)
-                    )
-
-                    roi |= circle
-
-                    ring = (
-                        (xx - cx) ** 2
-                        + (yy - cy) ** 2
-                    )
-
-                    border = (
-                        (ring >= (radius - 2) ** 2)
-                        & (ring <= (radius + 2) ** 2)
-                    )
-
-                    preview[border] = [255, 0, 180]
-                    index += 1
-
-            roi_label = "12-well circular grid"
-
-            st.image(
-                preview,
-                caption="Detected well positions — magenta circles",
-                use_container_width=True
-            )
-
-            st.success(
-                "12 circular analysis regions generated."
-            )
+                        st.write("Configure the 12-well grid.")
+                
+                            st.caption(
+                                "Adjust the grid boundaries and well size "
+                                "to fit the circular wells in your image."
+                            )
+                
+                            c1, c2 = st.columns(2)
+                
+                            with c1:
+                                x_start = st.slider(
+                                    "First well centre — horizontal (%)",
+                                    0, 40, 12, key="mw_x_start"
+                                )
+                                x_end = st.slider(
+                                    "Last well centre — horizontal (%)",
+                                    60, 100, 88, key="mw_x_end"
+                                )
+                
+                            with c2:
+                                y_start = st.slider(
+                                    "First well centre — vertical (%)",
+                                    0, 40, 16, key="mw_y_start"
+                                )
+                                y_end = st.slider(
+                                    "Last well centre — vertical (%)",
+                                    60, 100, 84, key="mw_y_end"
+                                )
+                
+                            radius_percent = st.slider(
+                                "Well radius (% of grid spacing)",
+                                25, 49, 42, key="mw_radius"
+                            )
+                
+                            if x_start >= x_end or y_start >= y_end:
+                                st.error("Adjust the grid boundaries.")
+                                st.stop()
+                
+                            x_centres = np.linspace(
+                                W * x_start / 100,
+                                W * x_end / 100,
+                                4
+                            )
+                
+                            y_centres = np.linspace(
+                                H * y_start / 100,
+                                H * y_end / 100,
+                                3
+                            )
+                
+                            spacing_x = x_centres[1] - x_centres[0]
+                            spacing_y = y_centres[1] - y_centres[0]
+                
+                            radius = int(
+                                min(spacing_x, spacing_y)
+                                * radius_percent / 100
+                            )
+                
+                            yy, xx = np.ogrid[:H, :W]
+                
+                            roi = np.zeros((H, W), dtype=bool)
+                            well_masks = []
+                            preview = np.asarray(
+                                original.convert("RGB")
+                            ).copy()
+                
+                            well_names = [
+                                "A1", "A2", "A3", "A4",
+                                "B1", "B2", "B3", "B4",
+                                "C1", "C2", "C3", "C4"
+                            ]
+                
+                            index = 0
+                
+                            for cy in y_centres:
+                                for cx in x_centres:
+                
+                                    circle = (
+                                        (xx - cx) ** 2
+                                        + (yy - cy) ** 2
+                                    ) <= radius ** 2
+                
+                                    well_masks.append(
+                                        (well_names[index], circle)
+                                    )
+                
+                                    roi |= circle
+                
+                                    ring = (
+                                        (xx - cx) ** 2
+                                        + (yy - cy) ** 2
+                                    )
+                
+                                    border = (
+                                        (ring >= (radius - 2) ** 2)
+                                        & (ring <= (radius + 2) ** 2)
+                                    )
+                
+                                    preview[border] = [255, 0, 180]
+                                    index += 1
+                
+                            roi_label = "12-well circular grid"
+                
+                            st.image(
+                                preview,
+                                caption="Detected well positions — magenta circles",
+                                use_container_width=True
+                            )
+                
+                            st.success(
+                                "12 circular analysis regions generated."
+                            )
 
         elif mode == "Draw polygon ROI using Apple Pencil / touch":
             if not CANVAS_AVAILABLE:
