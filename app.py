@@ -454,7 +454,7 @@ elif page == "Crystal Violet Analysis":
                                "to fit the circular wells in your image."
                             )
                 
-                            c1, c2 = st.columns(2)
+                         c1, c2 = st.columns(2)
                 
                             with c1:
                                 x_start = st.slider(
