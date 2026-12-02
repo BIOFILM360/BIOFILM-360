@@ -449,9 +449,9 @@ elif page == "Crystal Violet Analysis":
             
                         st.write("Configure the 12-well grid.")
                 
-                            st.caption(
-                                "Adjust the grid boundaries and well size "
-                                "to fit the circular wells in your image."
+                        st.caption(
+                             "Adjust the grid boundaries and well size "
+                               "to fit the circular wells in your image."
                             )
                 
                             c1, c2 = st.columns(2)
