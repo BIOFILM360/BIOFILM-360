@@ -445,16 +445,14 @@ elif page == "Crystal Violet Analysis":
                 f"Selected region: {x1-x0} × {y1-y0} pixels"
             )
 
-        elif mode == "Multi-well analysis (3 × 4)":
-            
-                        st.write("Configure the 12-well grid.")
-                
-                        st.caption(
-                             "Adjust the grid boundaries and well size "
-                               "to fit the circular wells in your image."
-                            )
-                
-                         c1, c2 = st.columns(2)
+        st.write("Configure the 12-well grid.")
+
+                    st.caption(
+                        "Adjust the grid boundaries and well size "
+                        "to fit the circular wells in your image."
+                    )
+
+                    c1, c2 = st.columns(2)
                 
                             with c1:
                                 x_start = st.slider(
