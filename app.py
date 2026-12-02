@@ -933,6 +933,91 @@ elif page == "Microscopy & Morphology":
 
     st.divider()
     st.subheader("3. Saved microscopy records")
+    # -------------------- DELETE MICROSCOPY RECORD --------------------
+
+st.divider()
+st.subheader("Delete a Saved Microscopy Record")
+
+st.caption(
+    "Select a microscopy observation to permanently delete it. "
+    "The corresponding image will remain in the Image Library."
+)
+
+con = db()
+
+records_for_deletion = pd.read_sql_query(
+    "SELECT * FROM microscopy ORDER BY id DESC",
+    con
+)
+
+if not records_for_deletion.empty:
+
+    if "id" in records_for_deletion.columns:
+
+        record_options = {}
+
+        for _, record in records_for_deletion.iterrows():
+            record_id = int(record["id"])
+
+            sample_name = str(record.get("sample_id", "Unknown sample"))
+            organism_name = str(record.get("organism", "Unknown organism"))
+
+            label = (
+                f"Record #{record_id} | "
+                f"Sample: {sample_name} | "
+                f"Organism: {organism_name}"
+            )
+
+            record_options[label] = record_id
+
+        selected_label = st.selectbox(
+            "Choose the record to delete",
+            list(record_options.keys()),
+            key="delete_microscopy_record"
+        )
+
+        selected_record_id = record_options[selected_label]
+
+        confirm_delete = st.checkbox(
+            "I understand that this microscopy record will be permanently deleted.",
+            key="confirm_delete_microscopy"
+        )
+
+        if st.button(
+            "Delete Selected Record",
+            type="primary",
+            disabled=not confirm_delete,
+            key="delete_microscopy_button"
+        ):
+
+            con.execute(
+                "DELETE FROM microscopy WHERE id = ?",
+                (selected_record_id,)
+            )
+
+            con.commit()
+            con.close()
+
+            st.success(
+                f"Microscopy record #{selected_record_id} was deleted successfully."
+            )
+
+            st.rerun()
+
+    else:
+        st.error(
+            "The microscopy table does not contain an 'id' column. "
+            "Deletion cannot proceed safely."
+        )
+
+else:
+    st.info("There are no saved microscopy records to delete.")
+
+if con:
+    try:
+        con.close()
+    except Exception:
+        pass
 
     microscopy_records = rows(
         """ SELECT id, sample_id, filename, organism, organism_group, stain, morphology, arrangement, gram_result, microscope_type, magnification, scale_bar, image_quality, notes, created_at FROM microscopy ORDER BY id DESC """
