@@ -655,35 +655,361 @@ elif page == "Crystal Violet Analysis":
             st.download_button("Download black-stain / white-background mask", image_bytes(mask), "BIOFILM360PZ_CV_mask.png", "image/png")
             st.download_button("Download detection overlay", image_bytes(Image.fromarray(overlay)), "BIOFILM360PZ_CV_overlay.png", "image/png")
 
-# -------------------- MICROSCOPY --------------------
+# -------------------- MICROSCOPY & MORPHOLOGY --------------------
 elif page == "Microscopy & Morphology":
     st.title("Microscopy & Morphology")
-    st.write("Upload a microscopy image and save a structured observation. Morphology is descriptive and cannot independently confirm species.")
-    f = st.file_uploader("Upload microscopy image",type=["jpg","jpeg","png","tif","tiff"],key="micro_image")
-    if f:
-        im = ImageOps.exif_transpose(Image.open(f))
-        st.image(im,caption=f.name,use_container_width=True)
-        st.write({"Width":f"{im.width} px","Height":f"{im.height} px","Total pixels":f"{im.width*im.height:,}"})
-    with st.form("micro_form",clear_on_submit=True):
-        sid = st.selectbox("Link to sample",sample_options(),key="micro_sid")
-        org = st.selectbox("Organism",ORGANISMS,key="micro_org")
-        stain = st.selectbox("Staining method",["Gram stain","Other stain","Unstained / phase contrast","Unknown"])
-        morph = st.selectbox("Observed morphology",["Cocci","Bacilli","Coccobacilli","Yeast cells","Budding yeast","Pseudohyphae","Hyphae","Mixed / unclear"])
-        arr = st.selectbox("Arrangement",["Single","Diplococci / pairs","Chains","Clusters","Tetrads","Palisades","Not applicable / unclear"])
-        gram = st.selectbox("Staining appearance",["Gram-positive","Gram-negative","Variable / mixed","Not assessed / not applicable"])
-        note = st.text_area("Observation notes")
-        save = st.form_submit_button("Save microscopy record",type="primary")
-    if save:
-        execute("INSERT INTO microscopy(sample_id,filename,organism,stain,morphology,arrangement,gram_result,notes,image_blob) VALUES (?,?,?,?,?,?,?,?,?)",
-                (None if sid=="Not linked" else sid,f.name if f else "",org,stain,morph,arr,gram,note,f.getvalue() if f else None))
-        st.success("Microscopy observation saved.")
-    mdf = df_query("SELECT id AS ID,sample_id AS 'Sample ID',filename AS Image,organism AS Organism,stain AS Stain,morphology AS Morphology,arrangement AS Arrangement,gram_result AS 'Staining appearance',notes AS Notes,created_at AS 'Created at' FROM microscopy ORDER BY id DESC")
-    st.subheader("Saved microscopy observations")
-    if not mdf.empty:
-        st.dataframe(mdf,use_container_width=True,hide_index=True)
-        st.download_button("Download microscopy records CSV",csv_download(mdf),"BIOFILM360PZ_microscopy.csv","text/csv")
+    st.write(
+        "Upload a microscopy image and save a structured observation. "
+        "Morphology is descriptive and cannot independently confirm species."
+    )
+
+    # Safely add new columns to databases created by earlier app versions.
+    with db() as con:
+        micro_cols = {
+            r[1] for r in con.execute("PRAGMA table_info(microscopy)").fetchall()
+        }
+        migrations = {
+            "image_blob": "BLOB",
+            "microscope_type": "TEXT",
+            "magnification": "TEXT",
+            "scale_bar": "TEXT",
+            "image_quality": "TEXT",
+            "organism_group": "TEXT",
+        }
+        for column, column_type in migrations.items():
+            if column not in micro_cols:
+                con.execute(
+                    f"ALTER TABLE microscopy ADD COLUMN {column} {column_type}"
+                )
+
+    st.subheader("1. Upload and inspect image")
+    uploaded = st.file_uploader(
+        "Upload microscopy image",
+        type=["jpg", "jpeg", "png", "tif", "tiff"],
+        key="micro_image_upload",
+    )
+
+    image_data = None
+    image_name = ""
+    image_width = None
+    image_height = None
+
+    if uploaded is not None:
+        image_data = uploaded.getvalue()
+        image_name = uploaded.name
+        try:
+            preview = ImageOps.exif_transpose(
+                Image.open(BytesIO(image_data))
+            )
+            image_width, image_height = preview.size
+            st.image(preview, caption=image_name, use_container_width=True)
+            st.write({
+                "Filename": image_name,
+                "Format": preview.format or image_name.split(".")[-1].upper(),
+                "Width": f"{image_width:,} px",
+                "Height": f"{image_height:,} px",
+                "Total pixels": f"{image_width * image_height:,}",
+                "File size": f"{len(image_data):,} bytes",
+            })
+        except Exception as exc:
+            st.error(f"Could not read this image: {exc}")
+            image_data = None
+            image_name = ""
+
+    st.divider()
+    st.subheader("2. Record microscopy observations")
+
+    organism_options = [
+        "Staphylococcus aureus",
+        "Escherichia coli",
+        "Candida albicans",
+        "Bacillus subtilis",
+        "Pseudomonas aeruginosa",
+        "Enterococcus faecalis",
+        "Klebsiella pneumoniae",
+        "Other / custom organism",
+        "Unknown / unidentified organism",
+    ]
+
+    with st.form("micro_form_corrected", clear_on_submit=True):
+        sample_id = st.selectbox(
+            "Link to research sample",
+            sample_options(),
+            key="micro_sample_link",
+        )
+
+        organism_group = st.selectbox(
+            "Organism group",
+            ["Bacterium", "Fungus", "Other / unknown"],
+            key="micro_organism_group",
+        )
+
+        organism_choice = st.selectbox(
+            "Organism",
+            organism_options,
+            key="micro_organism_choice",
+        )
+
+        custom_organism = ""
+        if organism_choice == "Other / custom organism":
+            custom_organism = st.text_input(
+                "Enter organism name",
+                key="micro_custom_organism",
+            )
+
+        organism = (
+            custom_organism.strip()
+            if organism_choice == "Other / custom organism"
+            else organism_choice
+        )
+
+        c1, c2 = st.columns(2)
+        with c1:
+            stain = st.selectbox(
+                "Staining / imaging method",
+                [
+                    "Gram stain",
+                    "Crystal violet",
+                    "Methylene blue",
+                    "Lactophenol cotton blue",
+                    "Other stain",
+                    "Unstained / bright-field",
+                    "Phase contrast",
+                    "Unknown",
+                ],
+                key="micro_stain",
+            )
+            morphology = st.selectbox(
+                "Observed morphology",
+                [
+                    "Cocci",
+                    "Bacilli",
+                    "Coccobacilli",
+                    "Curved / spiral bacteria",
+                    "Yeast cells",
+                    "Budding yeast",
+                    "Pseudohyphae",
+                    "Hyphae",
+                    "Mixed morphology",
+                    "Other / unclear",
+                ],
+                key="micro_morphology",
+            )
+            arrangement = st.selectbox(
+                "Cell arrangement",
+                [
+                    "Single",
+                    "Pairs / diplococci",
+                    "Chains",
+                    "Clusters",
+                    "Tetrads",
+                    "Palisades",
+                    "Not applicable / unclear",
+                ],
+                key="micro_arrangement",
+            )
+
+        with c2:
+            gram_result = st.selectbox(
+                "Gram reaction / staining appearance",
+                [
+                    "Gram-positive",
+                    "Gram-negative",
+                    "Variable / mixed",
+                    "Not assessed / not applicable",
+                ],
+                key="micro_gram_result",
+            )
+            microscope_type = st.selectbox(
+                "Microscope / imaging method",
+                [
+                    "Bright-field light microscope",
+                    "Phase-contrast microscope",
+                    "Fluorescence microscope",
+                    "Other",
+                    "Not recorded",
+                ],
+                key="micro_microscope_type",
+            )
+            magnification = st.selectbox(
+                "Total magnification",
+                [
+                    "40×",
+                    "100×",
+                    "400×",
+                    "1000×",
+                    "Other / not recorded",
+                ],
+                key="micro_magnification",
+            )
+            scale_bar = st.text_input(
+                "Scale bar (e.g. 10 µm; leave blank if absent)",
+                key="micro_scale_bar",
+            )
+            image_quality = st.selectbox(
+                "Image quality",
+                [
+                    "Good",
+                    "Acceptable",
+                    "Poor / out of focus",
+                    "Not assessed",
+                ],
+                key="micro_image_quality",
+            )
+
+        notes = st.text_area(
+            "Observation notes",
+            key="micro_observation_notes",
+            placeholder=(
+                "Describe visible structures, distribution, clustering, "
+                "biofilm-like material, limitations, or uncertainty."
+            ),
+        )
+
+        save_record = st.form_submit_button(
+            "Save microscopy record",
+            type="primary",
+        )
+
+    if save_record:
+        if organism_choice == "Other / custom organism" and not organism:
+            st.error("Enter the custom organism name before saving.")
+        else:
+            image_type = (
+                "Fungal microscopy"
+                if organism_group == "Fungus"
+                else "Bacterial microscopy"
+                if organism_group == "Bacterium"
+                else "Other"
+            )
+            linked_sample = (
+                None if sample_id == "Not linked" else sample_id
+            )
+
+            # Save the microscopy record and, when present, its image-library
+            # copy in the same SQLite transaction.
+            with db() as con:
+                con.execute(
+                    """ INSERT INTO microscopy ( sample_id, filename, organism, stain, morphology, arrangement, gram_result, notes, image_blob, microscope_type, magnification, scale_bar, image_quality, organism_group ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) """,
+                    (
+                        linked_sample,
+                        image_name,
+                        organism,
+                        stain,
+                        morphology,
+                        arrangement,
+                        gram_result,
+                        notes.strip(),
+                        image_data,
+                        microscope_type,
+                        magnification,
+                        scale_bar.strip(),
+                        image_quality,
+                        organism_group,
+                    ),
+                )
+
+                if image_data is not None:
+                    with Image.open(BytesIO(image_data)) as saved_image:
+                        saved_image = ImageOps.exif_transpose(saved_image)
+                        width, height = saved_image.size
+
+                    con.execute(
+                        """ INSERT INTO image_library ( filename, image_type, sample_id, notes, width, height, image_blob ) VALUES (?, ?, ?, ?, ?, ?, ?) """,
+                        (
+                            image_name,
+                            image_type,
+                            linked_sample,
+                            "Saved automatically from Microscopy & Morphology",
+                            width,
+                            height,
+                            image_data,
+                        ),
+                    )
+
+            st.success("Microscopy record saved successfully.")
+            if image_data is not None:
+                st.success("The uploaded image was also added to the Image Library.")
+
+    st.divider()
+    st.subheader("3. Saved microscopy records")
+
+    microscopy_records = rows(
+        """ SELECT id, sample_id, filename, organism, organism_group, stain, morphology, arrangement, gram_result, microscope_type, magnification, scale_bar, image_quality, notes, created_at FROM microscopy ORDER BY id DESC """
+    )
+
+    if not microscopy_records:
+        st.info("No microscopy observations have been saved yet.")
     else:
-        st.info("No microscopy records saved yet.")
+        microscopy_df = pd.DataFrame(microscopy_records)
+        microscopy_df = microscopy_df.rename(columns={
+            "id": "Record ID",
+            "sample_id": "Sample ID",
+            "filename": "Image",
+            "organism": "Organism",
+            "organism_group": "Organism group",
+            "stain": "Staining / imaging method",
+            "morphology": "Morphology",
+            "arrangement": "Arrangement",
+            "gram_result": "Gram reaction",
+            "microscope_type": "Microscope",
+            "magnification": "Magnification",
+            "scale_bar": "Scale bar",
+            "image_quality": "Image quality",
+            "notes": "Notes",
+            "created_at": "Created at",
+        })
+
+        st.dataframe(
+            microscopy_df,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        st.download_button(
+            "Download microscopy records CSV",
+            data=csv_download(microscopy_df),
+            file_name="BIOFILM360PZ_microscopy_records.csv",
+            mime="text/csv",
+        )
+
+        record_ids = [
+            int(record["id"]) for record in microscopy_records
+        ]
+        selected_record_id = st.selectbox(
+            "Choose a saved microscopy record to view its image",
+            record_ids,
+            key="micro_saved_record_view",
+        )
+
+        selected_record = rows(
+            "SELECT * FROM microscopy WHERE id = ?",
+            (selected_record_id,),
+        )[0]
+
+        if selected_record.get("image_blob"):
+            st.image(
+                Image.open(BytesIO(selected_record["image_blob"])),
+                caption=selected_record.get("filename") or "Microscopy image",
+                use_container_width=True,
+            )
+            st.download_button(
+                "Download original microscopy image",
+                data=selected_record["image_blob"],
+                file_name=(
+                    selected_record.get("filename")
+                    or f"microscopy_record_{selected_record_id}.png"
+                ),
+                mime="application/octet-stream",
+                key=f"micro_download_{selected_record_id}",
+            )
+        else:
+            st.info("This record has no image attached.")
+
+    st.caption(
+        "Microscopy morphology is descriptive. Do not use appearance alone "
+        "to confirm species identity; use validated identification methods."
+    )
 
 # -------------------- ORGANISM DATABASE --------------------
 elif page == "Organism Database":
