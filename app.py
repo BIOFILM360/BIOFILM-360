@@ -367,41 +367,109 @@ elif page == "Crystal Violet Analysis":
         c1.image(original,use_container_width=True)
         c2.write({"File":f.name,"Width":f"{W:,} px","Height":f"{H:,} px","Pixels":f"{W*H:,}","Size":f"{len(f.getvalue()):,} bytes","Colour mode":"RGB"})
         st.subheader("2 · Region of interest")
-        mode = st.radio("Choose analysis area",["Whole image","Draw polygon ROI using Apple Pencil / touch"],key="cv_roi_mode")
-        roi = np.ones((H,W),dtype=bool)
+
+        mode = st.radio(
+            "Choose analysis area",
+            [
+                "Whole image",
+                "Rectangular ROI using sliders",
+                "Draw polygon ROI using Apple Pencil / touch"
+            ],
+            key="cv_roi_mode"
+        )
+
+        roi = np.ones((H, W), dtype=bool)
         roi_label = "Whole image"
-        if mode.startswith("Draw"):
+
+        if mode == "Rectangular ROI using sliders":
+            st.write("Adjust the horizontal and vertical boundaries.")
+
+            x_range = st.slider(
+                "Horizontal ROI — Left to Right (%)",
+                min_value=0,
+                max_value=100,
+                value=(10, 90),
+                key="cv_roi_x"
+            )
+
+            y_range = st.slider(
+                "Vertical ROI — Top to Bottom (%)",
+                min_value=0,
+                max_value=100,
+                value=(10, 90),
+                key="cv_roi_y"
+            )
+
+            x0 = int(W * x_range[0] / 100)
+            x1 = int(W * x_range[1] / 100)
+            y0 = int(H * y_range[0] / 100)
+            y1 = int(H * y_range[1] / 100)
+
+            roi = np.zeros((H, W), dtype=bool)
+            roi[y0:y1, x0:x1] = True
+
+            roi_label = (
+                f"Rectangular ROI: X {x_range[0]}–{x_range[1]}%, "
+                f"Y {y_range[0]}–{y_range[1]}%"
+            )
+
+            st.image(
+                np.where(roi, 255, 0).astype(np.uint8),
+                caption="ROI preview: white = selected area",
+                use_container_width=True
+            )
+
+            st.caption(
+                f"Selected region: {x1-x0} × {y1-y0} pixels"
+            )
+
+        elif mode == "Draw polygon ROI using Apple Pencil / touch":
             if not CANVAS_AVAILABLE:
-                st.error("ROI drawing is unavailable because streamlit-drawable-canvas did not import. Check the deployment logs and requirements.txt.")
+                st.error(
+                    "ROI drawing is unavailable. Check the canvas installation."
+                )
             else:
-                factor = min(900/W,650/H,1.0)
-                cw,ch = max(1,int(W*factor)),max(1,int(H*factor))
-                bg = original.resize((cw,ch),Image.Resampling.LANCZOS)
-                st.caption("Draw a closed polygon around the area to analyse. Use Apple Pencil or finger. Browser and device support can vary; test the drawing interaction on your iPad.")
+                factor = min(900/W, 650/H, 1.0)
+                cw = max(1, int(W * factor))
+                ch = max(1, int(H * factor))
+                bg = original.resize((cw, ch), Image.Resampling.LANCZOS)
+
+                st.caption(
+                    "Draw a closed polygon around the area to analyse."
+                )
+
                 cr = st_canvas(
-    fill_color="rgba(255,0,180,0.30)",
-    stroke_width=2,
-    stroke_color="#ff00b4",
-    background_image=bg,
-    update_streamlit=True,
-    height=ch,
-    width=cw,
-    drawing_mode="polygon",
-    return_image_data=True,
-    key="biofilm_roi_canvas"
-)
+                    fill_color="rgba(255,0,180,0.30)",
+                    stroke_width=2,
+                    stroke_color="#ff00b4",
+                    background_image=bg,
+                    update_streamlit=True,
+                    height=ch,
+                    width=cw,
+                    drawing_mode="polygon",
+                    return_image_data=True,
+                    key="biofilm_roi_canvas"
+                )
+
                 if cr.image_data is not None:
-                    drawn = cr.image_data[:,:,:3].astype(np.int16)
+                    drawn = cr.image_data[:, :, :3].astype(np.int16)
                     base = np.asarray(bg).astype(np.int16)
-                    changed = np.max(np.abs(drawn-base),axis=2)>16
-                    if int(changed.sum())>20:
-                        small = Image.fromarray((changed*255).astype(np.uint8)).resize((W,H),Image.Resampling.NEAREST)
-                        roi = np.asarray(small)>0
-                        roi_label = "Polygon ROI (canvas difference mask)"
-                        st.image(np.where(roi,255,0).astype(np.uint8),caption="ROI preview: white = selected pixels",use_container_width=True)
-                        st.caption("Review the ROI preview: the drawing stroke may be included in the selected boundary.")
-                    else:
-                        st.info("Draw a polygon to select the ROI. Until then, the whole image is used.")
+                    changed = np.max(np.abs(drawn-base), axis=2) > 16
+
+                    if int(changed.sum()) > 20:
+                        small = Image.fromarray(
+                            (changed*255).astype(np.uint8)
+                        ).resize(
+                            (W, H), Image.Resampling.NEAREST
+                        )
+                        roi = np.asarray(small) > 0
+                        roi_label = "Polygon ROI"
+
+                        st.image(
+                            np.where(roi, 255, 0).astype(np.uint8),
+                            caption="ROI preview: white = selected pixels",
+                            use_container_width=True
+                        )
         st.subheader("3 · HSV threshold settings")
         st.caption("This is the restored threshold-based method. Tune the thresholds for each imaging setup and keep settings consistent within an experiment.")
         q1,q2,q3 = st.columns(3)
