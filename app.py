@@ -933,110 +933,6 @@ elif page == "Microscopy & Morphology":
 
     st.divider()
     st.subheader("3. Saved microscopy records")
-    # -------------------- DELETE MICROSCOPY RECORD --------------------
-
-st.divider()
-st.subheader("Delete a Saved Microscopy Record")
-
-st.caption(
-    "Select a microscopy observation to permanently delete it. "
-    "The corresponding image will remain in the Image Library."
-)
-
-con = db()
-
-records_for_deletion = pd.read_sql_query(
-    "SELECT * FROM microscopy ORDER BY id DESC",
-    con
-)
-
-if not records_for_deletion.empty:
-
-    if "id" in records_for_deletion.columns:
-
-        record_options = {}
-
-        for _, record in records_for_deletion.iterrows():
-            record_id = int(record["id"])
-
-            sample_name = str(record.get("sample_id", "Unknown sample"))
-            organism_name = str(record.get("organism", "Unknown organism"))
-
-            label = (
-                f"Record #{record_id} | "
-                f"Sample: {sample_name} | "
-                f"Organism: {organism_name}"
-            )
-
-            record_options[label] = record_id
-
-        selected_label = st.selectbox(
-            "Choose the record to delete",
-            list(record_options.keys()),
-            key="delete_microscopy_record"
-        )
-
-        selected_record_id = record_options[selected_label]
-        # Display the selected record's image only in the delete section
-selected_record = records_for_deletion[
-    records_for_deletion["id"] == selected_record_id
-]
-
-if not selected_record.empty:
-    image_data = selected_record.iloc[0].get("image_blob")
-
-    if image_data is not None:
-        st.image(
-            bytes(image_data),
-            caption=f"Image attached to record #{selected_record_id}",
-            use_container_width=True
-        )
-    else:
-      if image_data is not None:
-    st.image(
-        bytes(image_data),
-        caption=f"Image attached to record #{selected_record_id}",
-        use_container_width=True
-    )
-else:
-    st.info("No image is attached to this record.")
-
-confirm_delete = st.checkbox(
-    "I understand that this microscopy record will be permanently deleted.",
-    key="confirm_delete_microscopy"
-)
-
-if st.button(
-    "Delete Selected Record",
-    type="primary",
-    disabled=not confirm_delete,
-    key="delete_microscopy_button"
-):
-
-    con.execute(
-        "DELETE FROM microscopy WHERE id = ?",
-        (selected_record_id,)
-    )
-
-    con.commit()
-    con.close()
-
-    st.success(
-        f"Microscopy record #{selected_record_id} was deleted successfully."
-    )
-
-    st.rerun()
-
-else:
-    st.error(
-        "The microscopy table does not contain an 'id' column. "
-        "Deletion cannot proceed safely."
-    )  
-if con:
-    try:
-        con.close()
-    except Exception:
-        pass
 
     microscopy_records = rows(
         """ SELECT id, sample_id, filename, organism, organism_group, stain, morphology, arrangement, gram_result, microscope_type, magnification, scale_bar, image_quality, notes, created_at FROM microscopy ORDER BY id DESC """
@@ -1109,6 +1005,67 @@ if con:
             )
         else:
             st.info("This record has no image attached.")
+
+    st.divider()
+    st.subheader("4. Delete a microscopy record")
+    st.caption(
+        "Choose a saved record to inspect its attached image before deleting. "
+        "Deleting this observation will not remove its separate copy from the Image Library."
+    )
+
+    deletion_records = rows(
+        "SELECT id, sample_id, filename, organism FROM microscopy ORDER BY id DESC"
+    )
+
+    if deletion_records:
+        deletion_labels = {
+            f"Record #{record['id']} · {record.get('sample_id') or 'Unlinked'} · "
+            f"{record.get('organism') or 'Unknown organism'} · "
+            f"{record.get('filename') or 'No image'}": int(record['id'])
+            for record in deletion_records
+        }
+        selected_delete_label = st.selectbox(
+            "Select the record you want to delete",
+            list(deletion_labels.keys()),
+            key="micro_delete_record_choice",
+        )
+        selected_delete_id = deletion_labels[selected_delete_label]
+        selected_delete_record = rows(
+            "SELECT image_blob, filename FROM microscopy WHERE id = ?",
+            (selected_delete_id,),
+        )
+
+        if selected_delete_record and selected_delete_record[0].get("image_blob"):
+            st.image(
+                Image.open(BytesIO(selected_delete_record[0]["image_blob"])),
+                caption=(
+                    "Image attached to selected record: "
+                    + (selected_delete_record[0].get("filename") or f"Record #{selected_delete_id}")
+                ),
+                use_container_width=True,
+            )
+        else:
+            st.info("The selected microscopy record has no attached image.")
+
+        confirm_delete = st.checkbox(
+            f"I confirm that I want to permanently delete microscopy record #{selected_delete_id}.",
+            key="micro_confirm_delete_record",
+        )
+        if st.button(
+            "Delete selected microscopy record",
+            type="primary",
+            disabled=not confirm_delete,
+            key="micro_delete_record_button",
+        ):
+            with db() as con:
+                con.execute(
+                    "DELETE FROM microscopy WHERE id = ?",
+                    (selected_delete_id,),
+                )
+            st.success(f"Microscopy record #{selected_delete_id} was deleted.")
+            st.rerun()
+    else:
+        st.info("There are no microscopy records available to delete.")
 
     st.caption(
         "Microscopy morphology is descriptive. Do not use appearance alone "
