@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw, ImageFilter
 import joblib
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
@@ -23,10 +23,10 @@ except Exception:
     CANVAS_AVAILABLE = False
 
 # ============================================================
-# BIOFILM360 | Integrated research and AI prototype
+# BIOFILM360PZ | Integrated research and AI prototype
 # ============================================================
 st.set_page_config(
-    page_title="BIOFILM360",
+    page_title="BIOFILM360PZ",
     page_icon="🔬",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -37,7 +37,7 @@ DATA_DIR = APP_DIR / "biofilm360_data"
 DATA_DIR.mkdir(exist_ok=True)
 DB_PATH = DATA_DIR / "biofilm360.sqlite3"
 
-st.markdown(""" <style> .stApp { background: #f7faf9; overflow-x: hidden; } h1, h2, h3 { color: #17333A; } .block-container { width: 100%; max-width: 100%; padding: 1rem 1rem 3rem 1rem; } .stHorizontalBlock { flex-wrap: wrap !important; } .stColumn { min-width: 0 !important; } img, canvas { max-width: 100% !important; } div[data-testid="stDataFrame"] { max-width: 100%; overflow-x: auto; } div[data-testid="stMetric"] { background: white; border: 1px solid #dce7e5; padding: 12px; border-radius: 12px; } .small-note { color: #52666a; font-size: 0.9rem; } @media (max-width: 900px) { .stHorizontalBlock > div { flex: 1 1 100% !important; width: 100% !important; } .block-container { padding-left: 0.75rem; padding-right: 0.75rem; } } </style> """, unsafe_allow_html=True)
+st.markdown(""" <style> .stApp { background: #f7faf9; } h1, h2, h3 { color: #17333A; } .block-container { padding-top: 1.4rem; padding-bottom: 3rem; } div[data-testid="stMetric"] { background: white; border: 1px solid #dce7e5; padding: 12px; border-radius: 12px; } .small-note { color: #52666a; font-size: 0.9rem; } </style> """, unsafe_allow_html=True)
 
 ORGANISMS = [
     "Staphylococcus aureus", "Escherichia coli", "Candida albicans",
@@ -151,7 +151,7 @@ def load_ai_model(task):
 
 
 # -------------------- NAVIGATION --------------------
-st.sidebar.title("🔬 BIOFILM360")
+st.sidebar.title("🔬 BIOFILM360PZ")
 st.sidebar.caption("Integrated Biofilm Research Platform · Full platform build")
 page = st.sidebar.radio("Navigate", [
     "Home", "Research Sample Identification", "Image Upload", "Image Library",
@@ -166,7 +166,7 @@ st.sidebar.caption("AI predictions are experimental and depend on labelled train
 
 # -------------------- HOME --------------------
 if page == "Home":
-    st.title("🔬 BIOFILM360")
+    st.title("🔬 BIOFILM360PZ")
     st.subheader("Optical Biofilm Assessment · Microbial Morphology · Research Data")
     st.write("A connected workspace for registering research samples, analysing Crystal Violet images, documenting microscopy observations and comparing experimental groups.")
     a = rows("SELECT COUNT(*) AS n FROM samples")[0]["n"]
@@ -293,344 +293,328 @@ elif page == "Image Upload":
 # -------------------- CRYSTAL VIOLET --------------------
 elif page == "Crystal Violet Analysis":
     st.title("Crystal Violet Analysis")
-    st.write("HSV threshold segmentation with a black-stain / white-background mask, optional polygon ROI, scale calibration and detailed image measurements.")
-    st.warning("Crystal Violet estimates attached biomass-associated material, including cells and extracellular matrix. It does not distinguish living from dead cells and does not directly measure viable count or absolute biofilm mass.")
-    f = st.file_uploader("Upload Crystal Violet image",type=["jpg","jpeg","png","tif","tiff"],key="cv_file")
+    st.write("Analyse a 12-well plate (3 columns × 4 rows), calculate each well independently, or analyse a single image region. The Apple Pencil canvas supports visible freehand drawing.")
+    st.warning("Crystal Violet estimates stained biomass-associated material. It does not distinguish living from dead cells and is not a direct viable-count or absolute-biomass measurement.")
+
+    f = st.file_uploader("Upload Crystal Violet image", type=["jpg", "jpeg", "png", "tif", "tiff"], key="cv_file")
     if f:
         try:
             original = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
         except Exception:
             st.error("This image could not be opened.")
             st.stop()
-        W,H = original.size
+
+        W, H = original.size
         rgb = np.asarray(original)
+        hsv = np.asarray(original.convert("HSV"))
+        h, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+
         st.subheader("1 · Original image and metadata")
-        c1,c2 = st.columns([2,1])
-        c1.image(original,use_container_width=True)
-        c2.write({"File":f.name,"Width":f"{W:,} px","Height":f"{H:,} px","Pixels":f"{W*H:,}","Size":f"{len(f.getvalue()):,} bytes","Colour mode":"RGB"})
-        st.subheader("2 · Region of interest")
+        c1, c2 = st.columns([2, 1])
+        c1.image(original, use_container_width=True)
+        c2.write({"File": f.name, "Width": f"{W:,} px", "Height": f"{H:,} px", "Total pixels": f"{W*H:,}", "File size": f"{len(f.getvalue()):,} bytes"})
 
-        mode = st.radio(
-    "Choose analysis area",
-    [
-        "Whole image",
-        "Rectangular ROI using sliders",
-        "Multi-well analysis (3 × 4)",
-        "Draw polygon ROI using Apple Pencil / touch"
-    ],
-    key="cv_roi_mode"
-)
-        roi = np.ones((H, W), dtype=bool)
-        roi_label = "Whole image"
+        st.subheader("2 · Choose the analysis layout")
+        analysis_layout = st.radio(
+            "Analysis mode",
+            ["12-well plate (3 × 4)", "Single image / custom ROI"],
+            horizontal=True,
+            key="cv_analysis_layout"
+        )
 
-        if mode == "Rectangular ROI using sliders":
-            st.write("Adjust the horizontal and vertical boundaries.")
+        # The threshold controls are shared by all wells so measurements are comparable.
+        st.subheader("3 · Crystal Violet detection settings")
+        st.caption("Adjust these settings using representative images and controls. Keep settings consistent across images that you intend to compare.")
+        q1, q2, q3 = st.columns(3)
+        with q1:
+            hue_range = st.slider("Violet hue range (Pillow HSV 0–255)", 0, 255, (175, 235), key="cv_hue")
+        with q2:
+            min_sat = st.slider("Minimum colour saturation", 0, 255, 35, key="cv_sat")
+        with q3:
+            max_bright = st.slider("Maximum brightness", 0, 255, 255, key="cv_bright")
 
-            x_range = st.slider(
-                "Horizontal ROI — Left to Right (%)",
-                min_value=0,
-                max_value=100,
-                value=(10, 90),
-                key="cv_roi_x"
-            )
+        colour_mask = (h >= hue_range[0]) & (h <= hue_range[1]) & (sat >= min_sat) & (val <= max_bright)
 
-            y_range = st.slider(
-                "Vertical ROI — Top to Bottom (%)",
-                min_value=0,
-                max_value=100,
-                value=(10, 90),
-                key="cv_roi_y"
-            )
+        # ------------------------------------------------------------
+        # 12-WELL GRID: 3 columns × 4 rows, each well measured separately
+        # ------------------------------------------------------------
+        well_records = []
+        selected_roi_label = "Whole image"
+        selected_roi_mask = np.ones((H, W), dtype=bool)
+        well_masks = {}
+        selected_well_no = 1
+        pencil_mask_full = None
 
-            x0 = int(W * x_range[0] / 100)
-            x1 = int(W * x_range[1] / 100)
-            y0 = int(H * y_range[0] / 100)
-            y1 = int(H * y_range[1] / 100)
+        if analysis_layout == "12-well plate (3 × 4)":
+            st.subheader("4 · Configure the 12-well grid")
+            st.caption("Adjust the outer grid boundaries to the centres of the first and last wells. The well-size slider controls the radius of every circular analysis region.")
+            gx1, gx2 = st.columns(2)
+            with gx1:
+                x_bounds = st.slider("Horizontal grid boundaries (%)", 0, 100, (12, 88), key="cv_grid_x_bounds")
+            with gx2:
+                y_bounds = st.slider("Vertical grid boundaries (%)", 0, 100, (10, 90), key="cv_grid_y_bounds")
+            radius_pct = st.slider("Well radius (% of centre-to-centre spacing)", 15, 48, 38, key="cv_well_radius")
 
-            roi = np.zeros((H, W), dtype=bool)
-            roi[y0:y1, x0:x1] = True
-
-            roi_label = (
-                f"Rectangular ROI: X {x_range[0]}–{x_range[1]}%, "
-                f"Y {y_range[0]}–{y_range[1]}%"
-            )
-
-            # Show the selected ROI on the original image
-            preview = np.asarray(
-                original.convert("RGB")
-            ).copy()
-
-            # Add a translucent magenta tint inside the selected region
-            tint = np.array([255, 0, 180], dtype=np.float32)
-
-            preview[roi] = (
-                preview[roi].astype(np.float32) * 0.65
-                + tint * 0.35
-            ).astype(np.uint8)
-
-            # Draw a clear magenta border around the ROI
-            border = np.array([255, 0, 180], dtype=np.uint8)
-            thickness = 3
-
-            preview[y0:min(y0+thickness, H), x0:x1] = border
-            preview[max(y1-thickness, 0):y1, x0:x1] = border
-            preview[y0:y1, x0:min(x0+thickness, W)] = border
-            preview[y0:y1, max(x1-thickness, 0):x1] = border
-
-            st.image(
-                preview,
-                caption="Selected ROI: magenta shading and border",
-                use_container_width=True
-            )
-
-            st.caption(
-                f"Selected region: {x1-x0} × {y1-y0} pixels"
-            )
-
-        elif mode == "Multi-well analysis (3 × 4)":
-            st.write("Configure the 12-well grid.")
-            st.caption(
-                "Adjust the grid boundaries and well size to fit the circular wells in your image."
-            )
-
-            c1, c2 = st.columns(2)
-            with c1:
-                x_start = st.slider(
-                    "First well centre — horizontal (%)",
-                    min_value=0, max_value=40, value=12, key="mw_x_start"
-                )
-                x_end = st.slider(
-                    "Last well centre — horizontal (%)",
-                    min_value=60, max_value=100, value=88, key="mw_x_end"
-                )
-            with c2:
-                y_start = st.slider(
-                    "First well centre — vertical (%)",
-                    min_value=0, max_value=40, value=16, key="mw_y_start"
-                )
-                y_end = st.slider(
-                    "Last well centre — vertical (%)",
-                    min_value=60, max_value=100, value=84, key="mw_y_end"
-                )
-
-            radius_percent = st.slider(
-                "Well radius (% of grid spacing)",
-                min_value=25, max_value=49, value=42, key="mw_radius"
-            )
-
-            if x_start >= x_end or y_start >= y_end:
-                st.error("Adjust the grid boundaries so the first centres are before the last centres.")
+            if x_bounds[1] <= x_bounds[0] or y_bounds[1] <= y_bounds[0]:
+                st.error("Grid boundaries are invalid. Move the right/bottom boundary beyond the left/top boundary.")
                 st.stop()
 
-            x_centres = np.linspace(W * x_start / 100, W * x_end / 100, 4)
-            y_centres = np.linspace(H * y_start / 100, H * y_end / 100, 3)
-            spacing_x = x_centres[1] - x_centres[0]
-            spacing_y = y_centres[1] - y_centres[0]
-            radius = max(1, int(min(spacing_x, spacing_y) * radius_percent / 100))
+            x_centres = np.linspace(W*x_bounds[0]/100 + (W*(x_bounds[1]-x_bounds[0])/100)/6,
+                                    W*x_bounds[1]/100 - (W*(x_bounds[1]-x_bounds[0])/100)/6, 3)
+            y_centres = np.linspace(H*y_bounds[0]/100 + (H*(y_bounds[1]-y_bounds[0])/100)/8,
+                                    H*y_bounds[1]/100 - (H*(y_bounds[1]-y_bounds[0])/100)/8, 4)
+            x_spacing = float(np.mean(np.diff(x_centres))) if len(x_centres) > 1 else W/3
+            y_spacing = float(np.mean(np.diff(y_centres))) if len(y_centres) > 1 else H/4
+            radius = max(2, int(min(x_spacing, y_spacing) * radius_pct / 100))
 
+            # Build one circular mask per well at original-image resolution.
             yy, xx = np.ogrid[:H, :W]
-            roi = np.zeros((H, W), dtype=bool)
-            well_masks = []
-            preview = np.asarray(original.convert("RGB")).copy()
-            well_names = [f"{row}{col}" for row in "ABC" for col in range(1, 5)]
-            index = 0
+            well_number = 1
+            for row_idx, cy in enumerate(y_centres):
+                for col_idx, cx in enumerate(x_centres):
+                    circle = ((xx-cx)**2 + (yy-cy)**2) <= radius**2
+                    well_masks[well_number] = circle
+                    well_number += 1
 
-            for cy in y_centres:
-                for cx in x_centres:
-                    distance_sq = (xx - cx) ** 2 + (yy - cy) ** 2
-                    circle = distance_sq <= radius ** 2
-                    well_masks.append((well_names[index], circle))
-                    roi |= circle
-                    border = (distance_sq >= max(0, radius - 2) ** 2) & (distance_sq <= (radius + 2) ** 2)
-                    preview[border] = [255, 0, 180]
-                    index += 1
+            selected_well_no = st.slider("Select well", 1, 12, 1, key="cv_selected_well_slider")
+            selected_row = (selected_well_no-1)//3 + 1
+            selected_col = (selected_well_no-1)%3 + 1
+            st.info(f"Selected: Well {selected_well_no:02d} · Row {selected_row}, Column {selected_col}. The Apple Pencil ROI, if drawn, applies to this well only; the other 11 wells retain their circular regions.")
 
-            roi_label = "12-well circular grid (3 × 4)"
-            st.image(
-                preview,
-                caption="Well ROI preview: magenta circles show the selected analysis regions",
-                use_container_width=True
-            )
-            st.success("12 circular analysis regions generated. Check that each circle fits inside its well before interpreting results.")
+            # Draw a grid preview at a device-friendly size.
+            display_scale = min(1000/W, 760/H, 1.0)
+            display_w, display_h = max(1, int(W*display_scale)), max(1, int(H*display_scale))
+            grid_preview = original.resize((display_w, display_h), Image.Resampling.LANCZOS).convert("RGB")
+            gd = ImageDraw.Draw(grid_preview)
+            for n, circle in well_masks.items():
+                r = n-1
+                cy, cx = y_centres[r//3], x_centres[r%3]
+                sx, sy = display_w/W, display_h/H
+                bbox = ((cx-radius)*sx, (cy-radius)*sy, (cx+radius)*sx, (cy+radius)*sy)
+                colour = "#ffcc00" if n == selected_well_no else "#00d4ff"
+                width = 4 if n == selected_well_no else 2
+                gd.ellipse(bbox, outline=colour, width=width)
+                label_pos = (cx*sx-8, cy*sy-9)
+                gd.text(label_pos, str(n), fill=colour, stroke_width=1, stroke_fill="#111111")
+            st.image(grid_preview, caption="12-well grid preview · yellow = selected well · cyan = other wells", use_container_width=True)
 
-        elif mode == "Draw polygon ROI using Apple Pencil / touch":
+            st.subheader("5 · Apple Pencil / touch ROI for the selected well")
             if not CANVAS_AVAILABLE:
-                st.error(
-                    "ROI drawing is unavailable. Check the canvas installation."
-                )
+                st.error("The drawing canvas is unavailable. Confirm that streamlit-drawable-canvas is in requirements.txt and that deployment completed successfully.")
             else:
-                factor = min(900/W, 650/H, 1.0)
-                cw = max(1, int(W * factor))
-                ch = max(1, int(H * factor))
-                bg = original.resize((cw, ch), Image.Resampling.LANCZOS)
-
-                st.caption(
-                    "Draw a closed polygon around the area to analyse."
-                )
-
+                st.caption("Choose ‘Freehand’. Draw a continuous closed outline around the area inside the selected well. Your stroke is visible on the canvas while you draw. Close the outline by bringing the Pencil back to its starting point. The enclosed area becomes the custom ROI for this well.")
+                canvas_bg = grid_preview.copy()
+                canvas_key = f"cv_pencil_well_{hashlib.sha256(f.getvalue()).hexdigest()[:10]}_{selected_well_no}"
                 cr = st_canvas(
-                    fill_color="rgba(255,0,180,0.30)",
-                    stroke_width=2,
+                    fill_color="rgba(255, 0, 180, 0.18)",
+                    stroke_width=3,
                     stroke_color="#ff00b4",
-                    background_image=bg,
+                    background_image=canvas_bg,
                     update_streamlit=True,
-                    height=ch,
-                    width=cw,
-                    drawing_mode="polygon",
-                    return_image_data=True,
-                    key="biofilm_roi_canvas"
+                    height=display_h,
+                    width=display_w,
+                    drawing_mode="freedraw",
+                    display_toolbar=True,
+                    key=canvas_key,
                 )
 
-                if cr.image_data is not None:
-                    drawn = cr.image_data[:, :, :3].astype(np.int16)
-                    base = np.asarray(bg).astype(np.int16)
-                    changed = np.max(np.abs(drawn-base), axis=2) > 16
+                # Convert the freehand outline into a filled ROI. The canvas itself
+                # renders the Pencil stroke live; this server-side step interprets
+                # the completed closed outline for quantitative analysis.
+                if cr is not None and cr.image_data is not None:
+                    drawn_rgb = cr.image_data[:, :, :3].astype(np.int16)
+                    base_rgb = np.asarray(canvas_bg).astype(np.int16)
+                    stroke_pixels = np.max(np.abs(drawn_rgb-base_rgb), axis=2) > 35
+                    if int(stroke_pixels.sum()) > 12:
+                        edge_img = Image.fromarray((stroke_pixels*255).astype(np.uint8), mode="L")
+                        edge_img = edge_img.filter(ImageFilter.MaxFilter(5))
+                        flood_img = edge_img.copy()
+                        # Start flood-fill from the least occupied canvas corner.
+                        corners = [(0, 0), (display_w-1, 0), (0, display_h-1), (display_w-1, display_h-1)]
+                        corner = min(corners, key=lambda pt: flood_img.getpixel(pt))
+                        ImageDraw.floodfill(flood_img, corner, 128, thresh=0)
+                        filled_small = np.asarray(flood_img) != 128
+                        if int(filled_small.sum()) > max(30, int(stroke_pixels.sum() * 1.5)):
+                            filled_image = Image.fromarray((filled_small*255).astype(np.uint8), mode="L")
+                            pencil_mask_full = np.asarray(filled_image.resize((W, H), Image.Resampling.NEAREST)) > 0
+                            pencil_mask_full &= well_masks[selected_well_no]
+                            if int(pencil_mask_full.sum()) > 30:
+                                selected_roi_mask = pencil_mask_full
+                                selected_roi_label = f"Apple Pencil ROI · Well {selected_well_no:02d}"
+                                st.success(f"Pencil ROI recognised for Well {selected_well_no:02d}: {int(selected_roi_mask.sum()):,} pixels.")
+                                pencil_preview = Image.fromarray((selected_roi_mask*255).astype(np.uint8), mode="L")
+                                st.image(pencil_preview, caption="Applied Pencil ROI · white = selected analysis area", use_container_width=True)
+                            else:
+                                st.warning("The drawn shape is outside the selected well or too small. Redraw it inside the yellow circle.")
+                        else:
+                            st.info("Your Pencil line is visible. Close the outline completely to create a filled analysis shape.")
+                    else:
+                        st.info("Draw with Apple Pencil or finger. The line appears directly on the canvas as you move; close the outline to apply it as the selected ROI.")
 
-                    if int(changed.sum()) > 20:
-                        small = Image.fromarray(
-                            (changed*255).astype(np.uint8)
-                        ).resize(
-                            (W, H), Image.Resampling.NEAREST
-                        )
-                        roi = np.asarray(small) > 0
-                        roi_label = "Polygon ROI"
-
-                        st.image(
-                            np.where(roi, 255, 0).astype(np.uint8),
-                            caption="ROI preview: white = selected pixels",
-                            use_container_width=True
-                        )
-        st.subheader("3 · HSV threshold settings")
-        st.caption("This is the restored threshold-based method. Tune the thresholds for each imaging setup and keep settings consistent within an experiment.")
-        q1,q2,q3 = st.columns(3)
-        with q1:
-            hue_range = st.slider("Hue range (Pillow HSV 0–255)",0,255,(175,235),key="cv_hue")
-        with q2:
-            min_sat = st.slider("Minimum saturation",0,255,35,key="cv_sat")
-        with q3:
-            max_bright = st.slider("Maximum brightness",0,255,255,key="cv_bright")
-        hsv = np.asarray(original.convert("HSV"))
-        h,s,v = hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
-        colour = (h>=hue_range[0]) & (h<=hue_range[1]) & (s>=min_sat) & (v<=max_bright)
-        if mode == "Multi-well analysis (3 × 4)":
-
-            well_results = []
-
-            for well_name, well_roi in well_masks:
-
-                well_detected = colour & well_roi
-
-                total_pixels = int(well_roi.sum())
-                stained_pixels = int(well_detected.sum())
-
-                well_coverage = (
-                    100 * stained_pixels / total_pixels
-                    if total_pixels > 0 else 0
-                )
-
-                well_results.append({
-                    "Well": well_name,
-                    "ROI pixels": total_pixels,
-                    "Stained pixels": stained_pixels,
-                    "Coverage (%)": round(well_coverage, 2)
+            # Analyse all 12 wells independently. Only the selected well can
+            # receive the optional Pencil ROI; remaining wells use their circles.
+            for well_no in range(1, 13):
+                roi_for_well = well_masks[well_no].copy()
+                roi_label = f"Well {well_no:02d} circular ROI"
+                if well_no == selected_well_no and pencil_mask_full is not None and int(pencil_mask_full.sum()) > 30:
+                    roi_for_well = pencil_mask_full.copy()
+                    roi_label = f"Well {well_no:02d} Apple Pencil ROI"
+                detected_for_well = colour_mask & roi_for_well
+                roi_count = int(roi_for_well.sum())
+                stained_count = int(detected_for_well.sum())
+                well_coverage = 100.0*stained_count/roi_count if roi_count else 0.0
+                well_records.append({
+                    "Well": f"Well {well_no:02d}",
+                    "Row": (well_no-1)//3+1,
+                    "Column": (well_no-1)%3+1,
+                    "ROI type": roi_label,
+                    "ROI pixels": roi_count,
+                    "Stained pixels": stained_count,
+                    "Background pixels": roi_count-stained_count,
+                    "Stained coverage (%)": round(well_coverage, 3),
                 })
 
-            well_df = pd.DataFrame(well_results)
+            results_df = pd.DataFrame(well_records)
+            st.subheader("6 · Individual well measurements")
+            st.dataframe(results_df, use_container_width=True, hide_index=True)
+            avg_coverage = float(results_df["Stained coverage (%)"].mean()) if not results_df.empty else 0.0
+            st.metric("Mean coverage across 12 wells", f"{avg_coverage:.2f}%")
 
-            st.subheader("Individual well results")
+            # Visualise selected well's detected mask and overlay.
+            selected_mask = well_masks[selected_well_no].copy()
+            if pencil_mask_full is not None and int(pencil_mask_full.sum()) > 30:
+                selected_mask = pencil_mask_full.copy()
+            selected_detected = colour_mask & selected_mask
+            selected_mask_image = Image.fromarray(np.where(selected_detected, 0, 255).astype(np.uint8), mode="L")
+            selected_overlay = rgb.copy()
+            selected_overlay[selected_detected] = (255, 30, 180)
+            v1, v2, v3 = st.columns(3)
+            v1.image(original, caption="Original image", use_container_width=True)
+            v2.image(selected_mask_image, caption=f"Well {selected_well_no:02d} mask · black = stained", use_container_width=True)
+            v3.image(selected_overlay, caption=f"Well {selected_well_no:02d} detection overlay", use_container_width=True)
 
-            st.dataframe(
-                well_df,
-                use_container_width=True,
-                hide_index=True
-            )
+            st.subheader("7 · Save and export the 12-well results")
+            sid = st.selectbox("Link results to Sample ID", sample_options(), key="cv_sample_link")
+            analysis_note = st.text_input("Analysis notes (optional)", key="cv_analysis_note")
+            st.download_button("Download 12-well measurements CSV", csv_download(results_df), "BIOFILM360PZ_12_well_results.csv", "text/csv")
+            if st.button("Save all 12 well results to Research Results", type="primary", key="save_all_wells"):
+                sample = rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?", (sid,))[0] if sid != "Not linked" else {}
+                digest = hashlib.sha256(f.getvalue()).hexdigest()
+                for rec in well_records:
+                    well_no = int(rec["Well"].split()[-1])
+                    roi_for_well = well_masks[well_no].copy()
+                    if well_no == selected_well_no and pencil_mask_full is not None and int(pencil_mask_full.sum()) > 30:
+                        roi_for_well = pencil_mask_full.copy()
+                    detected_for_well = colour_mask & roi_for_well
+                    roi_count = int(roi_for_well.sum())
+                    stained_count = int(detected_for_well.sum())
+                    stained_rgb = rgb[detected_for_well]
+                    stained_hsv = hsv[detected_for_well]
+                    gray_values = np.asarray(original.convert("L"))[detected_for_well]
+                    mean_rgb = stained_rgb.mean(axis=0) if stained_count else np.zeros(3)
+                    mean_hsv = stained_hsv.mean(axis=0) if stained_count else np.zeros(3)
+                    mean_gray = float(gray_values.mean()) if stained_count else 0.0
+                    well_mask_img = Image.fromarray(np.where(detected_for_well, 0, 255).astype(np.uint8), mode="L")
+                    well_overlay = rgb.copy()
+                    well_overlay[detected_for_well] = (255, 30, 180)
+                    well_roi_label = rec["ROI type"]
+                    execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_r,mean_g,mean_b,mean_hue,mean_saturation,mean_value,mean_gray,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (None if sid == "Not linked" else sid, f"{f.name} · Well {well_no:02d}", digest, str(date.today()), sample.get("organism", "Not specified"), sample.get("treatment_group", "Unassigned"), well_roi_label, W, H, roi_count, stained_count, roi_count-stained_count, 100*stained_count/roi_count if roi_count else 0.0, hue_range[0], hue_range[1], min_sat, max_bright, float(mean_rgb[0]), float(mean_rgb[1]), float(mean_rgb[2]), float(mean_hsv[0]), float(mean_hsv[1]), float(mean_hsv[2]), mean_gray, analysis_note, f.getvalue(), image_bytes(well_mask_img), image_bytes(Image.fromarray(well_overlay))))
+                st.success("All 12 well measurements have been saved as separate research-result records.")
 
-            csv_data = well_df.to_csv(index=False).encode("utf-8")
-
-            st.download_button(
-                "Download 12-well results CSV",
-                data=csv_data,
-                file_name="BIOFILM360_multiwell_results.csv",
-                mime="text/csv"
-            )
-        detected = colour & roi
-        mask = Image.fromarray(
-            np.where(detected, 255, 0).astype(np.uint8),
-            mode="L",
-        )
-        overlay = rgb.copy()
-        overlay[detected] = (255,30,180)
-        st.subheader("4 · Image, mask and overlay")
-        p1,p2,p3 = st.columns(3)
-        p1.image(original,caption="Original",use_container_width=True)
-        p2.image(
-            mask,
-            caption="Mask: white = detected stained area",
-            use_container_width=True,
-        )
-        p3.image(overlay,caption="Overlay: pink = detected stained area",use_container_width=True)
-        roi_px = int(roi.sum())
-        stain_px = int(detected.sum())
-        bg_px = roi_px-stain_px
-        coverage = 100*stain_px/roi_px if roi_px else 0.0
-        stained_rgb = rgb[detected]
-        stained_hsv = hsv[detected]
-        gray = np.asarray(original.convert("L"))[detected]
-        mrgb = stained_rgb.mean(axis=0) if stain_px else np.zeros(3)
-        mhsv = stained_hsv.mean(axis=0) if stain_px else np.zeros(3)
-        mgray = float(gray.mean()) if stain_px else 0.0
-        details = [
-            ("Image width",W,"px"),("Image height",H,"px"),("Total image pixels",W*H,"pixels"),
-            ("ROI pixels",roi_px,"pixels"),("Detected stained pixels",stain_px,"pixels"),
-            ("Background pixels inside ROI",bg_px,"pixels"),("Stained area coverage",coverage,"%"),
-            ("Mean stained red channel",float(mrgb[0]),"0–255"),("Mean stained green channel",float(mrgb[1]),"0–255"),
-            ("Mean stained blue channel",float(mrgb[2]),"0–255"),("Mean stained hue",float(mhsv[0]),"Pillow HSV 0–255"),
-            ("Mean stained saturation",float(mhsv[1]),"0–255"),("Mean stained brightness",float(mhsv[2]),"0–255"),
-            ("Mean stained grayscale intensity",mgray,"0–255"),("Hue lower threshold",hue_range[0],"0–255"),
-            ("Hue upper threshold",hue_range[1],"0–255"),("Minimum saturation threshold",min_sat,"0–255"),
-            ("Maximum brightness threshold",max_bright,"0–255"),("ROI selection",roi_label,"")
-        ]
-        st.subheader("5 · Detailed results")
-        a,b,c,d = st.columns(4)
-        a.metric("Stained coverage",f"{coverage:.2f}%")
-        b.metric("Stained pixels",f"{stain_px:,}")
-        c.metric("ROI pixels",f"{roi_px:,}")
-        d.metric("Mean stained intensity",f"{mgray:.1f}/255")
-        ddf = pd.DataFrame(details,columns=["Measurement","Value","Unit"])
-        st.dataframe(ddf,use_container_width=True,hide_index=True)
-        st.subheader("6 · Physical scale calibration")
-        st.write("Enter a known distance visible in the image, such as a scale bar or stage micrometer. Pixel dimensions cannot be converted to physical units without calibration.")
-        k1,k2 = st.columns(2)
-        with k1:
-            known_um = st.number_input("Known distance (µm)",min_value=0.0,value=0.0,step=0.5,format="%.5f",key="known_um")
-        with k2:
-            known_px = st.number_input("Pixels spanning that distance",min_value=0.0,value=0.0,step=1.0,format="%.2f",key="known_px")
-        um_px = None
-        roi_area = None
-        stain_area = None
-        if known_um>0 and known_px>0:
-            um_px = known_um/known_px
-            roi_area = roi_px*um_px**2
-            stain_area = stain_px*um_px**2
-            st.success(f"Calibration: {um_px:.7g} µm/px = {um_px*1e-6:.7g} m/px")
-            st.write({"ROI area":f"{roi_area:.6g} µm² ({roi_area*1e-12:.6g} m²)",
-                      "Detected stained area":f"{stain_area:.6g} µm² ({stain_area*1e-12:.6g} m²)"})
+        # ------------------------------------------------------------
+        # SINGLE IMAGE / CUSTOM ROI MODE
+        # ------------------------------------------------------------
         else:
-            st.info("No scale calibration supplied. Physical dimensions will remain unavailable; pixel counts and percentage are still reported.")
-        st.subheader("7 · Link to sample and save")
-        sid = st.selectbox("Sample ID",sample_options(),key="cv_sample_link")
-        analysis_note = st.text_input("Analysis notes (optional)")
-        if st.button("Save analysis to Research Results",type="primary"):
-            sample = rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?",(sid,))[0] if sid!="Not linked" else {}
-            digest = hashlib.sha256(f.getvalue()).hexdigest()
-            execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_r,mean_g,mean_b,mean_hue,mean_saturation,mean_value,mean_gray,um_per_pixel,roi_area_um2,stained_area_um2,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),roi_label,W,H,roi_px,stain_px,bg_px,coverage,hue_range[0],hue_range[1],min_sat,max_bright,
-             float(mrgb[0]),float(mrgb[1]),float(mrgb[2]),float(mhsv[0]),float(mhsv[1]),float(mhsv[2]),mgray,um_px,roi_area,stain_area,analysis_note,
-             f.getvalue(),image_bytes(mask),image_bytes(Image.fromarray(overlay))))
-            st.success("Analysis saved to the local research database.")
-        st.download_button("Download detailed measurements CSV",csv_download(ddf),"BIOFILM360PZ_CV_measurements.csv","text/csv")
-        st.download_button("Download black-stain / white-background mask",image_bytes(mask),"BIOFILM360PZ_CV_mask.png","image/png")
-        st.download_button("Download detection overlay",image_bytes(Image.fromarray(overlay)),"BIOFILM360PZ_CV_overlay.png","image/png")
+            st.subheader("4 · Select the analysis region")
+            roi_choice = st.radio("ROI selection", ["Whole image", "Apple Pencil / touch freehand ROI"], horizontal=True, key="cv_single_roi_mode")
+            roi = np.ones((H, W), dtype=bool)
+            roi_label = "Whole image"
+            if roi_choice.startswith("Apple"):
+                if not CANVAS_AVAILABLE:
+                    st.error("The drawing canvas is unavailable. Confirm streamlit-drawable-canvas is installed in requirements.txt.")
+                else:
+                    display_scale = min(1000/W, 760/H, 1.0)
+                    display_w, display_h = max(1, int(W*display_scale)), max(1, int(H*display_scale))
+                    bg = original.resize((display_w, display_h), Image.Resampling.LANCZOS)
+                    st.caption("Draw a continuous closed outline. The Apple Pencil line is shown on the canvas while you draw. Close the outline to fill and apply the ROI.")
+                    cr = st_canvas(fill_color="rgba(255,0,180,0.18)", stroke_width=3, stroke_color="#ff00b4", background_image=bg,
+                                   update_streamlit=True, height=display_h, width=display_w, drawing_mode="freedraw", display_toolbar=True,
+                                   key=f"cv_single_pencil_{hashlib.sha256(f.getvalue()).hexdigest()[:10]}")
+                    if cr is not None and cr.image_data is not None:
+                        drawn = cr.image_data[:, :, :3].astype(np.int16)
+                        base = np.asarray(bg).astype(np.int16)
+                        edges = np.max(np.abs(drawn-base), axis=2) > 35
+                        if int(edges.sum()) > 12:
+                            edge_img = Image.fromarray((edges*255).astype(np.uint8), mode="L").filter(ImageFilter.MaxFilter(5))
+                            flood_img = edge_img.copy()
+                            corners = [(0,0),(display_w-1,0),(0,display_h-1),(display_w-1,display_h-1)]
+                            corner = min(corners, key=lambda pt: flood_img.getpixel(pt))
+                            ImageDraw.floodfill(flood_img, corner, 128, thresh=0)
+                            filled = np.asarray(flood_img) != 128
+                            if int(filled.sum()) > max(30, int(edges.sum() * 1.5)):
+                                roi = np.asarray(Image.fromarray((filled*255).astype(np.uint8), mode="L").resize((W,H), Image.Resampling.NEAREST)) > 0
+                                roi_label = "Apple Pencil freehand ROI"
+                                st.success(f"ROI selected: {int(roi.sum()):,} pixels.")
+                                st.image(np.where(roi,255,0).astype(np.uint8), caption="Applied ROI · white = selected", use_container_width=True)
+                            else:
+                                st.info("Your line is visible. Close the outline to create a filled ROI.")
+                        else:
+                            st.info("Draw with Apple Pencil or finger. The stroke appears on the canvas as you draw.")
+
+            detected = colour_mask & roi
+            mask = Image.fromarray(np.where(detected, 0, 255).astype(np.uint8), mode="L")
+            overlay = rgb.copy()
+            overlay[detected] = (255, 30, 180)
+            roi_px = int(roi.sum())
+            stain_px = int(detected.sum())
+            coverage = 100*stain_px/roi_px if roi_px else 0.0
+            stained_rgb = rgb[detected]
+            stained_hsv = hsv[detected]
+            gray = np.asarray(original.convert("L"))[detected]
+            mrgb = stained_rgb.mean(axis=0) if stain_px else np.zeros(3)
+            mhsv = stained_hsv.mean(axis=0) if stain_px else np.zeros(3)
+            mgray = float(gray.mean()) if stain_px else 0.0
+            st.subheader("5 · Image, mask and overlay")
+            p1, p2, p3 = st.columns(3)
+            p1.image(original, caption="Original", use_container_width=True)
+            p2.image(mask, caption="Mask: black = detected stained area", use_container_width=True)
+            p3.image(overlay, caption="Overlay: pink = detected stained area", use_container_width=True)
+            st.subheader("6 · Detailed measurements")
+            a, b, c, d = st.columns(4)
+            a.metric("Stained coverage", f"{coverage:.2f}%")
+            b.metric("Stained pixels", f"{stain_px:,}")
+            c.metric("ROI pixels", f"{roi_px:,}")
+            d.metric("Mean stained intensity", f"{mgray:.1f}/255")
+            details = [("Image width", W, "px"), ("Image height", H, "px"), ("ROI pixels", roi_px, "pixels"), ("Detected stained pixels", stain_px, "pixels"), ("Stained coverage", coverage, "%"), ("Mean stained grayscale intensity", mgray, "0–255"), ("ROI selection", roi_label, "")]
+            ddf = pd.DataFrame(details, columns=["Measurement", "Value", "Unit"])
+            st.dataframe(ddf, use_container_width=True, hide_index=True)
+            st.subheader("7 · Physical scale calibration")
+            k1, k2 = st.columns(2)
+            with k1:
+                known_um = st.number_input("Known distance (µm)", min_value=0.0, value=0.0, step=0.5, format="%.5f", key="known_um")
+            with k2:
+                known_px = st.number_input("Pixels spanning that distance", min_value=0.0, value=0.0, step=1.0, format="%.2f", key="known_px")
+            um_px = known_um/known_px if known_um > 0 and known_px > 0 else None
+            roi_area = roi_px*um_px**2 if um_px else None
+            stain_area = stain_px*um_px**2 if um_px else None
+            if um_px:
+                st.success(f"Calibration: {um_px:.7g} µm/px")
+                st.write({"ROI area": f"{roi_area:.6g} µm²", "Detected stained area": f"{stain_area:.6g} µm²"})
+            else:
+                st.info("No scale calibration supplied. Physical dimensions remain unavailable.")
+            st.subheader("8 · Link to sample and save")
+            sid = st.selectbox("Sample ID", sample_options(), key="cv_sample_link")
+            analysis_note = st.text_input("Analysis notes (optional)", key="cv_analysis_note_single")
+            if st.button("Save analysis to Research Results", type="primary", key="save_single_cv"):
+                sample = rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?", (sid,))[0] if sid != "Not linked" else {}
+                digest = hashlib.sha256(f.getvalue()).hexdigest()
+                execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_r,mean_g,mean_b,mean_hue,mean_saturation,mean_value,mean_gray,um_per_pixel,roi_area_um2,stained_area_um2,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (None if sid == "Not linked" else sid, f.name, digest, str(date.today()), sample.get("organism", "Not specified"), sample.get("treatment_group", "Unassigned"), roi_label, W, H, roi_px, stain_px, roi_px-stain_px, coverage, hue_range[0], hue_range[1], min_sat, max_bright, float(mrgb[0]), float(mrgb[1]), float(mrgb[2]), float(mhsv[0]), float(mhsv[1]), float(mhsv[2]), mgray, um_px, roi_area, stain_area, analysis_note, f.getvalue(), image_bytes(mask), image_bytes(Image.fromarray(overlay))))
+                st.success("Analysis saved to the local research database.")
+            st.download_button("Download detailed measurements CSV", csv_download(ddf), "BIOFILM360PZ_CV_measurements.csv", "text/csv")
+            st.download_button("Download black-stain / white-background mask", image_bytes(mask), "BIOFILM360PZ_CV_mask.png", "image/png")
+            st.download_button("Download detection overlay", image_bytes(Image.fromarray(overlay)), "BIOFILM360PZ_CV_overlay.png", "image/png")
 
 # -------------------- MICROSCOPY --------------------
 elif page == "Microscopy & Morphology":
@@ -1136,10 +1120,10 @@ elif page == "Data Management":
 
 # -------------------- ABOUT --------------------
 elif page == "About the Project":
-    st.title("About BIOFILM360")
-    st.write("BIOFILM360 is a research platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
+    st.title("About BIOFILM360PZ")
+    st.write("BIOFILM360PZ is a research platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
     st.subheader("Measurement interpretation")
     st.markdown(""" - Crystal Violet stained-area percentage is a threshold-based image metric. - Crystal Violet staining does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a known scale is supplied. - Area conversion assumes square pixels and a valid image calibration. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. """)
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
-    st.caption("BIOFILM360 · Integrated research, AI training, segmentation and exploratory transport platform")
+    st.caption("BIOFILM360PZ · Integrated research, AI training, segmentation and exploratory transport platform")
