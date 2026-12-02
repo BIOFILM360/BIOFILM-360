@@ -37,7 +37,65 @@ DATA_DIR = APP_DIR / "biofilm360_data"
 DATA_DIR.mkdir(exist_ok=True)
 DB_PATH = DATA_DIR / "biofilm360.sqlite3"
 
-st.markdown(""" <style> .stApp { background: #f7faf9; } h1, h2, h3 { color: #17333A; } .block-container { padding-top: 1.4rem; padding-bottom: 3rem; } div[data-testid="stMetric"] { background: white; border: 1px solid #dce7e5; padding: 12px; border-radius: 12px; } .small-note { color: #52666a; font-size: 0.9rem; } </style> """, unsafe_allow_html=True)
+st.markdown("""
+<style>
+.stApp {
+    background: #f7faf9;
+    overflow-x: hidden;
+}
+
+h1, h2, h3 {
+    color: #17333A;
+}
+
+.block-container {
+    width: 100%;
+    max-width: 100%;
+    padding: 1rem 1rem 3rem 1rem;
+}
+
+.stHorizontalBlock {
+    flex-wrap: wrap !important;
+}
+
+.stColumn {
+    min-width: 0 !important;
+}
+
+img, canvas {
+    max-width: 100% !important;
+}
+
+div[data-testid="stDataFrame"] {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+div[data-testid="stMetric"] {
+    background: white;
+    border: 1px solid #dce7e5;
+    padding: 12px;
+    border-radius: 12px;
+}
+
+.small-note {
+    color: #52666a;
+    font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+    .stHorizontalBlock > div {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+    }
+
+    .block-container {
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+    }
+}
+</style>
+""", unsafe_allow_html=True)
 
 ORGANISMS = [
     "Staphylococcus aureus", "Escherichia coli", "Candida albicans",
