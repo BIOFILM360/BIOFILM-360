@@ -37,65 +37,7 @@ DATA_DIR = APP_DIR / "biofilm360_data"
 DATA_DIR.mkdir(exist_ok=True)
 DB_PATH = DATA_DIR / "biofilm360.sqlite3"
 
-st.markdown("""
-<style>
-.stApp {
-    background: #f7faf9;
-    overflow-x: hidden;
-}
-
-h1, h2, h3 {
-    color: #17333A;
-}
-
-.block-container {
-    width: 100%;
-    max-width: 100%;
-    padding: 1rem 1rem 3rem 1rem;
-}
-
-.stHorizontalBlock {
-    flex-wrap: wrap !important;
-}
-
-.stColumn {
-    min-width: 0 !important;
-}
-
-img, canvas {
-    max-width: 100% !important;
-}
-
-div[data-testid="stDataFrame"] {
-    max-width: 100%;
-    overflow-x: auto;
-}
-
-div[data-testid="stMetric"] {
-    background: white;
-    border: 1px solid #dce7e5;
-    padding: 12px;
-    border-radius: 12px;
-}
-
-.small-note {
-    color: #52666a;
-    font-size: 0.9rem;
-}
-
-@media (max-width: 900px) {
-    .stHorizontalBlock > div {
-        flex: 1 1 100% !important;
-        width: 100% !important;
-    }
-
-    .block-container {
-        padding-left: 0.75rem;
-        padding-right: 0.75rem;
-    }
-}
-</style>
-""", unsafe_allow_html=True)
+st.markdown(""" <style> .stApp { background: #f7faf9; overflow-x: hidden; } h1, h2, h3 { color: #17333A; } .block-container { width: 100%; max-width: 100%; padding: 1rem 1rem 3rem 1rem; } .stHorizontalBlock { flex-wrap: wrap !important; } .stColumn { min-width: 0 !important; } img, canvas { max-width: 100% !important; } div[data-testid="stDataFrame"] { max-width: 100%; overflow-x: auto; } div[data-testid="stMetric"] { background: white; border: 1px solid #dce7e5; padding: 12px; border-radius: 12px; } .small-note { color: #52666a; font-size: 0.9rem; } @media (max-width: 900px) { .stHorizontalBlock > div { flex: 1 1 100% !important; width: 100% !important; } .block-container { padding-left: 0.75rem; padding-right: 0.75rem; } } </style> """, unsafe_allow_html=True)
 
 ORGANISMS = [
     "Staphylococcus aureus", "Escherichia coli", "Candida albicans",
@@ -445,118 +387,71 @@ elif page == "Crystal Violet Analysis":
                 f"Selected region: {x1-x0} × {y1-y0} pixels"
             )
 
-        st.write("Configure the 12-well grid.")
+        elif mode == "Multi-well analysis (3 × 4)":
+            st.write("Configure the 12-well grid.")
+            st.caption(
+                "Adjust the grid boundaries and well size to fit the circular wells in your image."
+            )
 
-                    st.caption(
-                        "Adjust the grid boundaries and well size "
-                        "to fit the circular wells in your image."
-                    )
+            c1, c2 = st.columns(2)
+            with c1:
+                x_start = st.slider(
+                    "First well centre — horizontal (%)",
+                    min_value=0, max_value=40, value=12, key="mw_x_start"
+                )
+                x_end = st.slider(
+                    "Last well centre — horizontal (%)",
+                    min_value=60, max_value=100, value=88, key="mw_x_end"
+                )
+            with c2:
+                y_start = st.slider(
+                    "First well centre — vertical (%)",
+                    min_value=0, max_value=40, value=16, key="mw_y_start"
+                )
+                y_end = st.slider(
+                    "Last well centre — vertical (%)",
+                    min_value=60, max_value=100, value=84, key="mw_y_end"
+                )
 
-                    c1, c2 = st.columns(2)
-                
-                            with c1:
-                                x_start = st.slider(
-                                    "First well centre — horizontal (%)",
-                                    0, 40, 12, key="mw_x_start"
-                                )
-                                x_end = st.slider(
-                                    "Last well centre — horizontal (%)",
-                                    60, 100, 88, key="mw_x_end"
-                                )
-                
-                            with c2:
-                                y_start = st.slider(
-                                    "First well centre — vertical (%)",
-                                    0, 40, 16, key="mw_y_start"
-                                )
-                                y_end = st.slider(
-                                    "Last well centre — vertical (%)",
-                                    60, 100, 84, key="mw_y_end"
-                                )
-                
-                            radius_percent = st.slider(
-                                "Well radius (% of grid spacing)",
-                                25, 49, 42, key="mw_radius"
-                            )
-                
-                            if x_start >= x_end or y_start >= y_end:
-                                st.error("Adjust the grid boundaries.")
-                                st.stop()
-                
-                            x_centres = np.linspace(
-                                W * x_start / 100,
-                                W * x_end / 100,
-                                4
-                            )
-                
-                            y_centres = np.linspace(
-                                H * y_start / 100,
-                                H * y_end / 100,
-                                3
-                            )
-                
-                            spacing_x = x_centres[1] - x_centres[0]
-                            spacing_y = y_centres[1] - y_centres[0]
-                
-                            radius = int(
-                                min(spacing_x, spacing_y)
-                                * radius_percent / 100
-                            )
-                
-                            yy, xx = np.ogrid[:H, :W]
-                
-                            roi = np.zeros((H, W), dtype=bool)
-                            well_masks = []
-                            preview = np.asarray(
-                                original.convert("RGB")
-                            ).copy()
-                
-                            well_names = [
-                                "A1", "A2", "A3", "A4",
-                                "B1", "B2", "B3", "B4",
-                                "C1", "C2", "C3", "C4"
-                            ]
-                
-                            index = 0
-                
-                            for cy in y_centres:
-                                for cx in x_centres:
-                
-                                    circle = (
-                                        (xx - cx) ** 2
-                                        + (yy - cy) ** 2
-                                    ) <= radius ** 2
-                
-                                    well_masks.append(
-                                        (well_names[index], circle)
-                                    )
-                
-                                    roi |= circle
-                
-                                    ring = (
-                                        (xx - cx) ** 2
-                                        + (yy - cy) ** 2
-                                    )
-                
-                                    border = (
-                                        (ring >= (radius - 2) ** 2)
-                                        & (ring <= (radius + 2) ** 2)
-                                    )
-                
-                                    preview[border] = [255, 0, 180]
-                                    index += 1
-                
-                            roi_label = "12-well circular grid"
-                
-                            st.image(
-                                preview,
-                                caption="Detected well positions — magenta circles",
-                                use_container_width=True
-                            )
-                
-                            st.success(
-                                "12 circular analysis regions generated."
-                            )
+            radius_percent = st.slider(
+                "Well radius (% of grid spacing)",
+                min_value=25, max_value=49, value=42, key="mw_radius"
+            )
+
+            if x_start >= x_end or y_start >= y_end:
+                st.error("Adjust the grid boundaries so the first centres are before the last centres.")
+                st.stop()
+
+            x_centres = np.linspace(W * x_start / 100, W * x_end / 100, 4)
+            y_centres = np.linspace(H * y_start / 100, H * y_end / 100, 3)
+            spacing_x = x_centres[1] - x_centres[0]
+            spacing_y = y_centres[1] - y_centres[0]
+            radius = max(1, int(min(spacing_x, spacing_y) * radius_percent / 100))
+
+            yy, xx = np.ogrid[:H, :W]
+            roi = np.zeros((H, W), dtype=bool)
+            well_masks = []
+            preview = np.asarray(original.convert("RGB")).copy()
+            well_names = [f"{row}{col}" for row in "ABC" for col in range(1, 5)]
+            index = 0
+
+            for cy in y_centres:
+                for cx in x_centres:
+                    distance_sq = (xx - cx) ** 2 + (yy - cy) ** 2
+                    circle = distance_sq <= radius ** 2
+                    well_masks.append((well_names[index], circle))
+                    roi |= circle
+                    border = (distance_sq >= max(0, radius - 2) ** 2) & (distance_sq <= (radius + 2) ** 2)
+                    preview[border] = [255, 0, 180]
+                    index += 1
+
+            roi_label = "12-well circular grid (3 × 4)"
+            st.image(
+                preview,
+                caption="Well ROI preview: magenta circles show the selected analysis regions",
+                use_container_width=True
+            )
+            st.success("12 circular analysis regions generated. Check that each circle fits inside its well before interpreting results.")
 
         elif mode == "Draw polygon ROI using Apple Pencil / touch":
             if not CANVAS_AVAILABLE:
@@ -660,19 +555,19 @@ elif page == "Crystal Violet Analysis":
             )
         detected = colour & roi
         mask = Image.fromarray(
-    np.where(detected, 255, 0).astype(np.uint8),
-    mode="L"
-)
+            np.where(detected, 255, 0).astype(np.uint8),
+            mode="L",
+        )
         overlay = rgb.copy()
         overlay[detected] = (255,30,180)
         st.subheader("4 · Image, mask and overlay")
         p1,p2,p3 = st.columns(3)
         p1.image(original,caption="Original",use_container_width=True)
         p2.image(
-    mask,
-    caption="Mask: white = detected stained area",
-    use_container_width=True
-)
+            mask,
+            caption="Mask: white = detected stained area",
+            use_container_width=True,
+        )
         p3.image(overlay,caption="Overlay: pink = detected stained area",use_container_width=True)
         roi_px = int(roi.sum())
         stain_px = int(detected.sum())
