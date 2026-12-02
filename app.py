@@ -992,43 +992,46 @@ if not selected_record.empty:
             use_container_width=True
         )
     else:
-        st.info("No image is attached to this record.")
+      if image_data is not None:
+    st.image(
+        bytes(image_data),
+        caption=f"Image attached to record #{selected_record_id}",
+        use_container_width=True
+    )
+else:
+    st.info("No image is attached to this record.")
 
-        confirm_delete = st.checkbox(
-            "I understand that this microscopy record will be permanently deleted.",
-            key="confirm_delete_microscopy"
-        )
+confirm_delete = st.checkbox(
+    "I understand that this microscopy record will be permanently deleted.",
+    key="confirm_delete_microscopy"
+)
 
-        if st.button(
-            "Delete Selected Record",
-            type="primary",
-            disabled=not confirm_delete,
-            key="delete_microscopy_button"
-        ):
+if st.button(
+    "Delete Selected Record",
+    type="primary",
+    disabled=not confirm_delete,
+    key="delete_microscopy_button"
+):
 
-            con.execute(
-                "DELETE FROM microscopy WHERE id = ?",
-                (selected_record_id,)
-            )
+    con.execute(
+        "DELETE FROM microscopy WHERE id = ?",
+        (selected_record_id,)
+    )
 
-            con.commit()
-            con.close()
+    con.commit()
+    con.close()
 
-            st.success(
-                f"Microscopy record #{selected_record_id} was deleted successfully."
-            )
+    st.success(
+        f"Microscopy record #{selected_record_id} was deleted successfully."
+    )
 
-            st.rerun()
-
-    else:
-        st.error(
-            "The microscopy table does not contain an 'id' column. "
-            "Deletion cannot proceed safely."
-        )
+    st.rerun()
 
 else:
-    st.info("There are no saved microscopy records to delete.")
-
+    st.error(
+        "The microscopy table does not contain an 'id' column. "
+        "Deletion cannot proceed safely."
+    )  
 if con:
     try:
         con.close()
