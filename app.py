@@ -977,6 +977,22 @@ if not records_for_deletion.empty:
         )
 
         selected_record_id = record_options[selected_label]
+        # Display the selected record's image only in the delete section
+selected_record = records_for_deletion[
+    records_for_deletion["id"] == selected_record_id
+]
+
+if not selected_record.empty:
+    image_data = selected_record.iloc[0].get("image_blob")
+
+    if image_data is not None:
+        st.image(
+            bytes(image_data),
+            caption=f"Image attached to record #{selected_record_id}",
+            use_container_width=True
+        )
+    else:
+        st.info("No image is attached to this record.")
 
         confirm_delete = st.checkbox(
             "I understand that this microscopy record will be permanently deleted.",
