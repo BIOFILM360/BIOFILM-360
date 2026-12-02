@@ -413,9 +413,31 @@ elif page == "Crystal Violet Analysis":
                 f"Y {y_range[0]}–{y_range[1]}%"
             )
 
+            # Show the selected ROI on the original image
+            preview = np.asarray(
+                original.convert("RGB")
+            ).copy()
+
+            # Add a translucent magenta tint inside the selected region
+            tint = np.array([255, 0, 180], dtype=np.float32)
+
+            preview[roi] = (
+                preview[roi].astype(np.float32) * 0.65
+                + tint * 0.35
+            ).astype(np.uint8)
+
+            # Draw a clear magenta border around the ROI
+            border = np.array([255, 0, 180], dtype=np.uint8)
+            thickness = 3
+
+            preview[y0:min(y0+thickness, H), x0:x1] = border
+            preview[max(y1-thickness, 0):y1, x0:x1] = border
+            preview[y0:y1, x0:min(x0+thickness, W)] = border
+            preview[y0:y1, max(x1-thickness, 0):x1] = border
+
             st.image(
-                np.where(roi, 255, 0).astype(np.uint8),
-                caption="ROI preview: white = selected area",
+                preview,
+                caption="Selected ROI: magenta shading and border",
                 use_container_width=True
             )
 
