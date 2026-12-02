@@ -320,9 +320,18 @@ elif page == "Crystal Violet Analysis":
                 cw,ch = max(1,int(W*factor)),max(1,int(H*factor))
                 bg = original.resize((cw,ch),Image.Resampling.LANCZOS)
                 st.caption("Draw a closed polygon around the area to analyse. Use Apple Pencil or finger. Browser and device support can vary; test the drawing interaction on your iPad.")
-                cr = st_canvas(fill_color="rgba(255,0,180,0.30)",stroke_width=2,stroke_color="#ff00b4",
-                               background_image=bg,update_streamlit=True,height=ch,width=cw,
-                               drawing_mode="polygon",key="biofilm_roi_canvas")
+                cr = st_canvas(
+    fill_color="rgba(255,0,180,0.30)",
+    stroke_width=2,
+    stroke_color="#ff00b4",
+    background_image=bg,
+    update_streamlit=True,
+    height=ch,
+    width=cw,
+    drawing_mode="polygon",
+    return_image_data=True,
+    key="biofilm_roi_canvas"
+)
                 if cr.image_data is not None:
                     drawn = cr.image_data[:,:,:3].astype(np.int16)
                     base = np.asarray(bg).astype(np.int16)
