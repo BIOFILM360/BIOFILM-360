@@ -46,6 +46,15 @@ ORGANISMS = [
 GROUPS = ["Untreated control", "Probiotic", "Antibiotic", "Other"]
 IMAGE_TYPES = ["Crystal Violet", "Bacterial microscopy", "Fungal microscopy", "Other"]
 
+def safe_canvas_image_data(canvas_result):
+    """Return canvas pixels when the component has produced them; avoid its RuntimeError."""
+    if canvas_result is None:
+        return None
+    try:
+        return canvas_result.image_data
+    except (RuntimeError, AttributeError, ValueError):
+        return None
+
 # -------------------- DATABASE --------------------
 def db():
     con = sqlite3.connect(DB_PATH, timeout=30)
@@ -421,8 +430,9 @@ elif page == "Crystal Violet Analysis":
                 # Convert the freehand outline into a filled ROI. The canvas itself
                 # renders the Pencil stroke live; this server-side step interprets
                 # the completed closed outline for quantitative analysis.
-                if cr is not None and cr.image_data is not None:
-                    drawn_rgb = cr.image_data[:, :, :3].astype(np.int16)
+                canvas_pixels = safe_canvas_image_data(cr)
+                if canvas_pixels is not None:
+                    drawn_rgb = canvas_pixels[:, :, :3].astype(np.int16)
                     base_rgb = np.asarray(canvas_bg).astype(np.int16)
                     stroke_pixels = np.max(np.abs(drawn_rgb-base_rgb), axis=2) > 35
                     if int(stroke_pixels.sum()) > 12:
@@ -527,10 +537,38 @@ elif page == "Crystal Violet Analysis":
         # ------------------------------------------------------------
         else:
             st.subheader("4 · Select the analysis region")
-            roi_choice = st.radio("ROI selection", ["Whole image", "Apple Pencil / touch freehand ROI"], horizontal=True, key="cv_single_roi_mode")
+            roi_choice = st.radio(
+                "ROI selection",
+                ["Whole image", "ROI sliders", "Apple Pencil / touch freehand ROI"],
+                horizontal=True, key="cv_single_roi_mode"
+            )
             roi = np.ones((H, W), dtype=bool)
             roi_label = "Whole image"
-            if roi_choice.startswith("Apple"):
+            if roi_choice == "ROI sliders":
+                st.caption("Use the original boundary sliders to select a rectangular analysis region. The displayed preview and measurements update from these boundaries.")
+                sx1, sx2 = st.columns(2)
+                with sx1:
+                    left_pct, right_pct = st.slider(
+                        "Horizontal boundaries (%)", 0, 100, (0, 100),
+                        key="cv_single_x_bounds"
+                    )
+                with sx2:
+                    top_pct, bottom_pct = st.slider(
+                        "Vertical boundaries (%)", 0, 100, (0, 100),
+                        key="cv_single_y_bounds"
+                    )
+                x1 = int(W * left_pct / 100)
+                x2 = int(W * right_pct / 100)
+                y1 = int(H * top_pct / 100)
+                y2 = int(H * bottom_pct / 100)
+                if x2 <= x1 or y2 <= y1:
+                    st.error("Please set valid ROI boundaries: right must be greater than left, and bottom greater than top.")
+                    st.stop()
+                roi[:] = False
+                roi[y1:y2, x1:x2] = True
+                roi_label = "Slider-defined rectangular ROI"
+                st.image(original.crop((x1, y1, x2, y2)), caption="Selected slider ROI", use_container_width=True)
+            elif roi_choice.startswith("Apple"):
                 if not CANVAS_AVAILABLE:
                     st.error("The drawing canvas is unavailable. Confirm streamlit-drawable-canvas is installed in requirements.txt.")
                 else:
@@ -541,8 +579,9 @@ elif page == "Crystal Violet Analysis":
                     cr = st_canvas(fill_color="rgba(255,0,180,0.18)", stroke_width=3, stroke_color="#ff00b4", background_image=bg,
                                    update_streamlit=True, height=display_h, width=display_w, drawing_mode="freedraw", display_toolbar=True,
                                    key=f"cv_single_pencil_{hashlib.sha256(f.getvalue()).hexdigest()[:10]}")
-                    if cr is not None and cr.image_data is not None:
-                        drawn = cr.image_data[:, :, :3].astype(np.int16)
+                    canvas_pixels = safe_canvas_image_data(cr)
+                    if canvas_pixels is not None:
+                        drawn = canvas_pixels[:, :, :3].astype(np.int16)
                         base = np.asarray(bg).astype(np.int16)
                         edges = np.max(np.abs(drawn-base), axis=2) > 35
                         if int(edges.sum()) > 12:
