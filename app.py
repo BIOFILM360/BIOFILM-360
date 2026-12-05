@@ -3,6 +3,10 @@ import sqlite3
 import json
 import csv
 import hashlib
+import secrets
+import hmac
+import random
+import time
 from io import BytesIO, StringIO
 from datetime import date, datetime
 from pathlib import Path
@@ -23,10 +27,10 @@ except Exception:
     CANVAS_AVAILABLE = False
 
 # ============================================================
-# BIOFILM360PZ | Integrated research and AI prototype
+# MICROSCOPE360 | Integrated microbiology, research and AI platform
 # ============================================================
 st.set_page_config(
-    page_title="BIOFILM360",
+    page_title="MICROSCOPE360",
     page_icon="🔬",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -88,6 +92,101 @@ def _table_exists(con, name):
     return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
 init_db()
+
+# Additive schema for MICRO-SCOPE360 learning, authentication and assessment.
+def init_platform_tables():
+    with db() as con:
+        con.executescript(""" CREATE TABLE IF NOT EXISTS platform_users ( username TEXT PRIMARY KEY COLLATE NOCASE, password_hash TEXT NOT NULL, salt TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')), display_name TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_questions ( id INTEGER PRIMARY KEY AUTOINCREMENT, qtype TEXT NOT NULL, category TEXT NOT NULL, prompt TEXT NOT NULL, options_json TEXT, correct_answer TEXT, explanation TEXT, points REAL NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_practicals ( id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, prompt TEXT NOT NULL, rubric_json TEXT, points REAL NOT NULL DEFAULT 10, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_attempts ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, exam_title TEXT NOT NULL, question_ids_json TEXT NOT NULL, practical_id INTEGER, answers_json TEXT, practical_answer TEXT, objective_score REAL DEFAULT 0, objective_max REAL DEFAULT 0, practical_score REAL, status TEXT DEFAULT 'submitted', started_at TEXT DEFAULT CURRENT_TIMESTAMP, submitted_at TEXT ); """)
+init_platform_tables()
+
+# Syllabus-based midterm question bank and ticket settings (additive; preserves prior records).
+def init_syllabus_assessment_tables():
+    with db() as con:
+        con.executescript(""" CREATE TABLE IF NOT EXISTS syllabus_topics ( topic_code TEXT PRIMARY KEY, module_no INTEGER NOT NULL, serial_no INTEGER NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL ); CREATE TABLE IF NOT EXISTS midterm_settings ( module_no INTEGER PRIMARY KEY, is_open INTEGER NOT NULL DEFAULT 0, ticket_count INTEGER NOT NULL DEFAULT 30, updated_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS midterm_ticket_attempts ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, module_no INTEGER NOT NULL, ticket_no INTEGER NOT NULL, question_ids_json TEXT NOT NULL, answers_json TEXT, status TEXT NOT NULL DEFAULT 'submitted', created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE(username,module_no) ); CREATE TABLE IF NOT EXISTS midterm_ticket_sets ( username TEXT NOT NULL, module_no INTEGER NOT NULL, tickets_json TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(username,module_no) ); """)
+init_syllabus_assessment_tables()
+
+
+def _password_hash(password, salt_hex):
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), 240000).hex()
+
+def _verify_user(username, password):
+    found = rows("SELECT * FROM platform_users WHERE username=? AND active=1", (username.strip(),))
+    if not found:
+        return None
+    record = found[0]
+    candidate = _password_hash(password, record["salt"])
+    return record if hmac.compare_digest(candidate, record["password_hash"]) else None
+
+def _create_user(username, password, role, display_name=""):
+    salt = secrets.token_hex(16)
+    digest = _password_hash(password, salt)
+    with db() as con:
+        con.execute(
+            "INSERT INTO platform_users(username,password_hash,salt,role,display_name) VALUES(?,?,?,?,?)",
+            (username.strip(), digest, salt, role, display_name.strip())
+        )
+
+def _admin_credentials():
+    try:
+        return st.secrets.get("TEACHER_USERNAME", ""), st.secrets.get("TEACHER_PASSWORD", "")
+    except Exception:
+        return "", ""
+
+def _teacher_login(username, password):
+    admin_user, admin_password = _admin_credentials()
+    if admin_user and admin_password and username.strip() == admin_user and hmac.compare_digest(password, admin_password):
+        return {"username": admin_user, "role": "teacher", "display_name": "Teacher / Administrator"}
+    return _verify_user(username, password)
+
+def _question_bank():
+    return rows("SELECT * FROM exam_questions WHERE active=1 ORDER BY id")
+
+SYLLABUS_WEEKS = [
+ (1,1,"Modern Medical Microbiology: Research Methods, Biosafety and AI","Organization of Bacteriological and Digital Laboratories. Laboratory rules and regulations. Microbiological research methods and the use of AI in diagnostics. Classification and morphology of bacteria. Techniques for preparing bacterial smear specimens. Principles of simple and differential staining methods. Gram staining. Microscopic examination of bacterial specimens.",["bacteriological laboratory organization","digital laboratory organization","laboratory rules and regulations","microbiological research methods","AI in microbiological diagnostics","bacterial classification","bacterial morphology","bacterial smear preparation","simple staining","differential staining and Gram staining"]),
+ (1,2,"Bacterial Cell Structure and Modern Imaging Methods: Opportunities of AI","Structure of Microorganisms and Modern Visualization Methods. Structure of the bacterial cell. Essential and additional components of the bacterial cell. Methods for their detection. Methods for studying bacteria in the living state.",["bacterial cell plan","cell wall","cytoplasmic membrane","cytoplasm and ribosomes","nucleoid","capsule and slime layer","flagella","fimbriae and pili","endospores","visualization of living bacteria"]),
+ (1,3,"Bacterial Physiology: Nutrition and Respiration. Isolation of pure cultures of aerobic and anaerobic microorganisms, Days 1–2","Nutrition and Respiration of Microorganisms. Culture media: definition and classification. Isolation of pure cultures of aerobic and anaerobic microorganisms (Days 1–2 of the study).",["nutritional requirements of bacteria","autotrophic and heterotrophic nutrition","nutritional factors and growth factors","bacterial respiration","aerobes and anaerobes","facultative and microaerophilic organisms","culture media definition","classification by consistency","classification by purpose","principles of pure culture isolation"]),
+ (1,4,"Bacterial Physiology: Growth and Reproduction. Isolation of Pure Cultures, Days 3–4. Cultivation and AI-Based Prediction of Microbial Growth","Growth and Reproduction of Microorganisms. Bacterial Enzymes. Bacterial Identification. Methods for Cultivation of Anaerobic Bacteria. AI-Based Prediction of Bacterial Growth.",["bacterial growth and reproduction","binary fission","growth curve phases","factors affecting bacterial growth","exot enzymes and endoenzymes","constitutive and inducible enzymes","principles of bacterial identification","phenotypic identification","anaerobic cultivation principles","AI-based growth prediction and its limitations"]),
+ (1,5,"Microbial Genetics, Molecular Technologies and Artificial Intelligence in Genome Analysis","Microbial Genetics and Modern Molecular Technologies. Specific Features of Microbial Genetics. Extrachromosomal Factors of Heredity. Mutations, Modifications, and Recombination. Artificial Intelligence in Microbial Genome Analysis.",["features of microbial genomes","bacterial chromosome","plasmids and extrachromosomal heredity","transposons and mobile genetic elements","spontaneous mutations","induced mutations","genotypic variation versus modification","transformation","transduction","conjugation and AI genome analysis"]),
+ (1,6,"Antimicrobial Agents, Antimicrobial Resistance and Microbiological Foundations of Infection Control","Antimicrobial Agents and the Global Challenge of Antimicrobial Resistance. WHO Priority Pathogens. One Health. AMR. AI-Prediction of Antimicrobial Resistance. Microbiological Principles of Disinfection, Sterilization, Asepsis, and Antisepsis. Quality Control of Disinfection and Sterilization Procedures.",["antimicrobial agent classes","mechanisms of antimicrobial action","antimicrobial susceptibility testing","mechanisms of antimicrobial resistance","WHO priority pathogens","One Health approach","AI prediction of antimicrobial resistance","disinfection","sterilization, asepsis and antisepsis","quality control of disinfection and sterilization"]),
+ (2,8,"General Medical Mycology: Fungal Biology, Mycoses and Modern Diagnostic Methods","General medical mycology. Fungal structure. Classification. Yeasts. Molds. Dimorphic fungi. AI in the diagnosis of mycoses. Fungal biofilms. Antifungal resistance.",["general features of fungi","fungal cell structure","classification of medically important fungi","yeast morphology","mould morphology","dimorphic fungi","superficial and systemic mycoses","laboratory diagnosis of mycoses","fungal biofilms","antifungal resistance and AI support"]),
+ (2,9,"Fundamentals of Medical Parasitology: Parasite–Host Interaction and Modern Diagnostic Methods","Fundamentals of medical parasitology. Life cycles, routes of transmission, and parasite–host interaction. Migration syndromes in helminthiases. Modern diagnostic methods.",["medical parasitology concepts","parasite life cycles","definitive and intermediate hosts","routes of parasite transmission","parasite–host interactions","host immune responses to parasites","helminth migration syndromes","intestinal protozoa","microscopy and parasitological diagnosis","modern molecular and antigen tests"]),
+ (2,10,"General Medical Virology: Viral Biology and Modern Technologies of Virological Diagnosis. Bacteriophages and Phage Typing","Virus classification. Viral structure. Viral life cycle. Virological research methods: virus cultivation, methods of virus detection and identification. Phage typing. Prediction of the emergence of new viral variants.",["principles of virus classification","viral capsid and envelope","viral genome types","viral attachment and entry","viral replication cycle","virus cultivation concepts","viral detection methods","viral identification and interpretation","bacteriophage biology and phage typing","prediction of viral variants"]),
+ (2,11,"Microbial Ecology and the Human Microbiota: From Normobiosis to Dysbiosis","Human microbiota and dysbiosis. Normobiota of different biotopes of the human body. Dysbiosis. Fundamentals of laboratory diagnosis of dysbiotic conditions and opportunities for correction.",["human microbiota definition","normal microbiota of skin","oral and respiratory microbiota","intestinal microbiota","urogenital microbiota","colonization resistance","dysbiosis and its causes","laboratory diagnosis of dysbiosis","microbiota and host health","principles and limits of microbiota correction"]),
+ (2,12,"The Infectious Process and HAIs: Laboratory Monitoring and Opportunities of AI","Infection. Classification of Infectious Diseases. Laboratory Investigation of Healthcare-Associated Infections (HAIs). AI-Based Clinical Decision Support Systems. Application of AI in Infection Surveillance.",["infection and infectious process","classification of infectious diseases","stages and outcomes of infection","routes of infection transmission","healthcare-associated infections","risk factors for HAIs","laboratory investigation of HAIs","infection surveillance","AI-based clinical decision support","limitations and governance of AI surveillance"]),
+ (2,13,"Microbial Virulence Factors and Methods for Their Study","Biological research method. Virulence factors.",["pathogenicity and virulence","adhesins","invasins","toxins","exotoxins and endotoxin","capsules and immune evasion","enzymes contributing to virulence","biofilm-associated virulence","biological research methods for virulence","interpretation and limitations of virulence evidence"]),
+ (2,14,"Antigens and Antibodies: Structure, Properties and Significance in Infectious Diseases","General characteristics of antigens and antibodies. Types and properties. Structure. Microbial antigens.",["antigen definition and properties","epitopes and antigenic determinants","hapten and carrier concepts","immunogenicity and antigenicity","antibody basic structure","immunoglobulin classes","antigen–antibody specificity","microbial surface antigens","antigenic variation","diagnostic use of antigen–antibody reactions"]),
+ (2,15,"Immune Response in Infectious Diseases: Mechanisms and Formation Features","Concept of immunity. Types and mechanisms of immunity. Forms of immune response. Features of the immune response in various infectious diseases.",["concept and types of immunity","innate immune response","adaptive humoral response","adaptive cellular response","antigen presentation","T lymphocyte functions","B lymphocyte and antibody responses","immune memory","immune responses to bacterial infections","immune responses to viral fungal and parasitic infections"]),
+ (2,16,"Non-Specific Resistance Factors of the Body and Specific Immune Protection in Infections","Factors of non-specific resistance of the body and methods for their determination. Principles of immunodiagnosis, immunoprophylaxis and immunotherapy.",["physical barriers","chemical barriers and antimicrobial factors","phagocytosis","complement system","inflammation and acute-phase response","natural killer cells","methods for assessing non-specific resistance","principles of immunodiagnosis","immunoprophylaxis and vaccines","principles of immunotherapy"]),
+ (2,17,"Modern Laboratory Diagnosis of Infectious Diseases: From Classical Methods to Digital Technologies and AI","Modern laboratory diagnosis of infectious diseases (serological reactions, rapid tests, PCR, sequencing and automated analyzers).",["specimen selection and pre-analytical quality","microscopy and staining in diagnosis","culture-based diagnosis","agglutination and precipitation reactions","ELISA and other serological tests","rapid diagnostic tests","PCR principles and interpretation","sequencing in pathogen diagnosis","automated microbiology analyzers","AI and digital tools in laboratory diagnosis"]),
+]
+
+def _seed_syllabus_question_bank():
+    """Create 30 open-response prompts per teaching week once; teachers may edit/add/deactivate them."""
+    with db() as con:
+        for module_no, serial_no, title, description, concepts in SYLLABUS_WEEKS:
+            code = f"M{module_no}-W{serial_no}"
+            con.execute("INSERT OR IGNORE INTO syllabus_topics(topic_code,module_no,serial_no,title,description) VALUES(?,?,?,?,?)", (code,module_no,serial_no,title,description))
+            existing = con.execute("SELECT COUNT(*) FROM exam_questions WHERE category=?", (code,)).fetchone()[0]
+            if existing >= 30:
+                continue
+            prompts = []
+            for concept in concepts:
+                prompts.extend([
+                    f"Define and describe {concept}. Include its key characteristics and relevant microbiological terminology.",
+                    f"Explain the biological or clinical significance of {concept}. How does it relate to the broader topic of {title.lower()}?",
+                    f"A student is given a case or laboratory finding involving {concept}. Explain how you would interpret the finding, what evidence is relevant, and what limitations should be considered."
+                ])
+            for idx, prompt in enumerate(prompts[:30], start=1):
+                con.execute("INSERT INTO exam_questions(qtype,category,prompt,options_json,correct_answer,explanation,points,active) VALUES(?,?,?,?,?,?,?,1)",
+                            ("short_answer",code,prompt,None,None,"Teacher-marked written response. Use the syllabus topic description and accepted scientific terminology when grading.",5.0))
+        for module_no in (1,2):
+            con.execute("INSERT OR IGNORE INTO midterm_settings(module_no,is_open,ticket_count) VALUES(?,0,30)", (module_no,))
+
+_seed_syllabus_question_bank()
+
+def _exam_attempt_for_user(username):
+    return rows("SELECT * FROM exam_attempts WHERE username=? ORDER BY id DESC", (username,))
+
 
 def rows(query, params=()):
     with db() as con:
@@ -160,24 +259,31 @@ def load_ai_model(task):
 
 
 # -------------------- NAVIGATION --------------------
-st.sidebar.title("🔬 BIOFILM360")
-st.sidebar.caption("Integrated Biofilm Research Platform · Full platform build")
+logo_path = APP_DIR / "assets" / "microscope360_logo.jpg"
+if logo_path.exists():
+    st.sidebar.image(str(logo_path), use_container_width=True)
+st.sidebar.title("🔬 MICROSCOPE360")
+st.sidebar.caption("Integrated Microbiology · AI · Research · Learning")
 page = st.sidebar.radio("Navigate", [
     "Home", "Research Sample Identification", "Image Upload", "Image Library",
     "Crystal Violet Analysis", "Microscopy & Morphology",
     "Organism Database", "Treatment Database", "Research Results",
     "AI Laboratory", "AI Predictions", "AI Segmentation",
     "Biofilm Transport Simulation", "AI Model Management",
-    "Data Management", "About the Project"
+    "Data Management", "AI Microbial Identification",
+    "Virtual Laboratory", "Assessment Lab", "MICRO-SCOPE AI Assistant",
+    "About the Project"
 ])
 st.sidebar.divider()
 st.sidebar.caption("AI predictions are experimental and depend on labelled training images.")
 
 # -------------------- HOME --------------------
 if page == "Home":
-    st.title("🔬 BIOFILM360")
-    st.subheader("Optical Biofilm Assessment · Microbial Morphology · Research Data")
-    st.write("A connected workspace for registering research samples, analysing Crystal Violet images, documenting microscopy observations and comparing experimental groups.")
+    st.title("🔬 MICROSCOPE360")
+    if logo_path.exists():
+        st.image(str(logo_path), use_container_width=True)
+    st.subheader("Microbiology · AI Image Analysis · Virtual Laboratory · Assessment · Research")
+    st.write("An integrated workspace connecting biofilm research, microscopy and morphology, experimental image analysis, AI-assisted learning, virtual laboratory simulations and controlled assessments.")
     a = rows("SELECT COUNT(*) AS n FROM samples")[0]["n"]
     b = rows("SELECT COUNT(*) AS n FROM analyses")[0]["n"]
     c = rows("SELECT COUNT(*) AS n FROM microscopy")[0]["n"]
@@ -1544,12 +1650,336 @@ elif page == "Data Management":
     st.download_button("Download complete SQLite database backup",db_blob,"BIOFILM360PZ_database_backup.sqlite3","application/octet-stream")
     st.warning("Deployment storage warning: Streamlit Community Cloud local files are not a guaranteed permanent database. The SQLite database is suitable for initial testing and can persist across normal app reruns, but redeployments or infrastructure changes may reset local storage. Keep backups; use a managed external database before relying on this for irreplaceable research records.")
 
+
+# -------------------- AI MICROBIAL IDENTIFICATION --------------------
+elif page == "AI Microbial Identification":
+    st.title("AI Microbial Identification Lab")
+    st.write("An educational image-screening workspace for stained smear morphology.")
+    st.warning("Morphology and Gram appearance alone cannot reliably establish genus or species identity. This module provides experimental candidate patterns only; confirm using validated laboratory methods.")
+    uploaded = st.file_uploader("Upload a stained smear / microscopy image", type=["png","jpg","jpeg","tif","tiff"], key="micro_id_upload")
+    if uploaded:
+        im = ImageOps.exif_transpose(Image.open(BytesIO(uploaded.getvalue()))).convert("RGB")
+        st.image(im, caption=uploaded.name, use_container_width=True)
+        st.subheader("Describe the visible microscopy context")
+        c1,c2 = st.columns(2)
+        with c1:
+            stain = st.selectbox("Stain / method", ["Gram stain","Ziehl–Neelsen / acid-fast","Methylene blue","Lactophenol cotton blue","Other / unknown"])
+            reaction = st.selectbox("Observed staining appearance", ["Gram-positive / purple","Gram-negative / pink","Acid-fast positive appearance","Not assessed / uncertain"])
+        with c2:
+            shape = st.selectbox("Dominant visible form", ["Cocci","Bacilli","Coccobacilli","Curved / spiral","Budding yeast","Pseudohyphae / hyphae","Mixed / unclear"])
+            arrangement = st.selectbox("Arrangement", ["Clusters","Chains","Pairs","Single","Palisades","Mixed / unclear"])
+        st.subheader("Morphology-based educational differential")
+        candidates = []
+        if shape == "Cocci" and arrangement == "Clusters" and reaction == "Gram-positive / purple":
+            candidates = ["Staphylococcus-like morphology"]
+        elif shape == "Cocci" and arrangement == "Chains" and reaction == "Gram-positive / purple":
+            candidates = ["Streptococcus-like morphology", "Enterococcus-like morphology"]
+        elif shape == "Cocci" and arrangement == "Pairs":
+            candidates = ["Diplococcal morphology (multiple possible genera)"]
+        elif shape in ["Bacilli","Coccobacilli"] and reaction == "Gram-negative / pink":
+            candidates = ["Gram-negative bacillary morphology (multiple possible genera)"]
+        elif shape == "Bacilli" and reaction == "Gram-positive / purple":
+            candidates = ["Gram-positive bacillary morphology (multiple possible genera)"]
+        elif shape in ["Budding yeast","Pseudohyphae / hyphae"]:
+            candidates = ["Yeast / fungal morphology; consider Candida and other fungi"]
+        elif shape == "Curved / spiral":
+            candidates = ["Curved or spiral morphology; several unrelated genera are possible"]
+        else:
+            candidates = ["Insufficient morphological information for a useful candidate"]
+        for item in candidates:
+            st.markdown(f"- **{item}**")
+        st.info("This is a rule-based teaching aid, not an AI diagnosis. Image quality, stain quality, magnification, specimen source and confirmatory tests matter.")
+        st.caption("Planned next step: train and validate a dedicated image model using curated, licensed, independently labelled images and patient-independent test sets.")
+
+# -------------------- VIRTUAL LABORATORY --------------------
+elif page == "Virtual Laboratory":
+    st.title("Virtual Laboratory")
+    st.write("Interactive, non-operational learning simulations for understanding laboratory principles and interpreting results.")
+    sim = st.selectbox("Choose a virtual lab", ["PCR — conceptual amplification", "Ouchterlony — immunodiffusion interpretation"])
+    if sim.startswith("PCR"):
+        st.subheader("PCR: conceptual cycle simulator")
+        st.write("Explore how repeated denaturation, primer binding and extension cycles produce amplification in an idealised model.")
+        cycles = st.slider("Number of idealised cycles", 1, 35, 10)
+        efficiency = st.slider("Illustrative per-cycle efficiency", 0.50, 1.00, 0.90, 0.05)
+        initial = st.number_input("Illustrative starting template units", min_value=1, max_value=1000000, value=10)
+        amount = float(initial)
+        history = [amount]
+        for _ in range(cycles):
+            amount *= (1.0 + efficiency)
+            history.append(amount)
+        st.metric("Idealised final template units", f"{amount:,.0f}")
+        st.line_chart(pd.DataFrame({"Cycle": range(cycles+1), "Relative template units": history}).set_index("Cycle"))
+        st.caption("Educational model only: ignores reagent depletion, non-specific amplification, plateau effects and real assay variability. It is not a laboratory protocol.")
+        st.markdown("**Concepts:** denaturation separates strands; annealing allows primers to bind; extension produces new DNA strands. Real results require controls and validated interpretation.")
+    else:
+        st.subheader("Ouchterlony double immunodiffusion")
+        st.write("Select a conceptual precipitation pattern and interpret the relationship between antigen preparations.")
+        pattern = st.selectbox("Illustrative line pattern", ["Identity","Non-identity","Partial identity","No visible precipitin line"])
+        explanations = {
+            "Identity": "The precipitin lines fuse smoothly, supporting shared antigenic determinants in this teaching example.",
+            "Non-identity": "The lines cross, indicating distinct antigenic specificities in this teaching example.",
+            "Partial identity": "A spur indicates shared determinants plus at least one determinant present in only one antigen preparation.",
+            "No visible precipitin line": "No visible line may reflect absent recognition, unsuitable conditions, concentration effects or technical limitations; it is not proof that antigen is absent."
+        }
+        st.info(explanations[pattern])
+        st.markdown("**Interpretation reminder:** precipitation depends on antigen–antibody diffusion and equivalence. A diagram is a simplified teaching model, not an experimental instruction.")
+
+# -------------------- ASSESSMENT LAB --------------------
+elif page == "Assessment Lab":
+    st.title("Assessment Lab · Syllabus-Based Midterms")
+    st.write("Two teacher-managed examination modules, organised by the official weekly syllabus and delivered through numbered two-question tickets.")
+    st.warning("Pilot assessment system: run a teacher-only test before the official examination. Written ticket answers are submitted for teacher marking; this version does not automatically grade open-response answers.")
+    if "assessment_user" not in st.session_state:
+        st.session_state["assessment_user"] = None
+    if st.session_state["assessment_user"] is None:
+        st.subheader("Sign in")
+        with st.form("assessment_login_form"):
+            u = st.text_input("Username")
+            pword = st.text_input("Password", type="password")
+            go = st.form_submit_button("Sign in")
+        if go:
+            logged = _teacher_login(u,pword)
+            if logged:
+                st.session_state["assessment_user"] = dict(logged)
+                st.rerun()
+            st.error("Login failed. Check credentials or ask the teacher to create your account.")
+        st.caption("Teacher bootstrap credentials are configured in Streamlit Cloud → App settings → Secrets. Student accounts are created by the teacher after login.")
+    else:
+        user = st.session_state["assessment_user"]
+        st.write(f"Signed in as **{user.get('display_name') or user['username']}** · role: {user['role']}")
+        if st.button("Sign out"):
+            st.session_state["assessment_user"] = None
+            st.rerun()
+
+        module_info = {
+            1: ("Midterm 1 · Module 1", "Serials 1–6; examination in serial 7", "Fundamentals of Modern Medical Microbiology and Digital Technologies"),
+            2: ("Midterm 2 · Syllabus block 2", "Serials 8–17; examination in serial 18", "Medical Mycology, Parasitology, Virology, Clinical Microbiology, Infectious Process and Immunity")
+        }
+        if user["role"] == "teacher":
+            tabs = st.tabs(["Module 1 · Midterm 1", "Module 2 · Midterm 2", "Student accounts", "Submissions & marking"])
+            for tab_index, module_no in enumerate((1,2)):
+                with tabs[tab_index]:
+                    label, span, subtitle = module_info[module_no]
+                    st.subheader(label)
+                    st.caption(f"{span} · {subtitle}")
+                    weeks = [w for w in SYLLABUS_WEEKS if w[0] == module_no]
+                    for _, serial_no, title, description, concepts in weeks:
+                        code = f"M{module_no}-W{serial_no}"
+                        qs = rows("SELECT id,prompt,points,active FROM exam_questions WHERE category=? ORDER BY id", (code,))
+                        active_count = sum(int(q["active"]) for q in qs)
+                        with st.expander(f"Serial {serial_no} · {title} · {active_count}/30 active questions"):
+                            st.write(description)
+                            st.caption("Question bank target: 30 written questions for this teaching week.")
+                            if qs:
+                                st.dataframe(pd.DataFrame([{"ID":q["id"],"Question":q["prompt"],"Points":q["points"],"Active":bool(q["active"])} for q in qs]), use_container_width=True, hide_index=True)
+                            with st.form(f"add_week_question_{code}", clear_on_submit=True):
+                                new_prompt = st.text_area("Add a question for this week", key=f"prompt_{code}")
+                                new_points = st.number_input("Maximum marks", min_value=1.0, max_value=20.0, value=5.0, key=f"points_{code}")
+                                add = st.form_submit_button("Add question")
+                            if add:
+                                if new_prompt.strip():
+                                    execute("INSERT INTO exam_questions(qtype,category,prompt,explanation,points,active) VALUES(?,?,?,?,?,1)", ("short_answer",code,new_prompt.strip(),"Teacher-marked written response.",float(new_points)))
+                                    st.success("Question added to this week.")
+                                    st.rerun()
+                                else:
+                                    st.error("Enter the question text.")
+                            if qs:
+                                edit_id = st.selectbox("Select a question to edit", [int(q["id"]) for q in qs], key=f"edit_select_{code}")
+                                current_q = next((q for q in qs if int(q["id"]) == int(edit_id)), qs[0])
+                                with st.form(f"edit_week_question_{code}"):
+                                    revised_prompt = st.text_area("Edit question text", value=current_q["prompt"])
+                                    revised_points = st.number_input("Edit maximum marks", min_value=1.0, max_value=20.0, value=float(current_q["points"]), key=f"edit_points_{code}")
+                                    revised_active = st.checkbox("Question active", value=bool(current_q["active"]))
+                                    save_edit = st.form_submit_button("Save question changes")
+                                if save_edit:
+                                    execute("UPDATE exam_questions SET prompt=?,points=?,active=? WHERE id=? AND category=?", (revised_prompt.strip(),float(revised_points),int(revised_active),int(edit_id),code))
+                                    st.success("Question updated.")
+                                    st.rerun()
+                                if st.button("Deactivate selected question", key=f"deactivate_btn_{code}") and edit_id:
+                                    execute("UPDATE exam_questions SET active=0 WHERE id=? AND category=?", (int(edit_id),code))
+                                    st.success("Question deactivated; it will no longer appear in new tickets.")
+                                    st.rerun()
+                                export_df = pd.DataFrame([{"Serial":serial_no,"Topic":title,"Question ID":q["id"],"Question":q["prompt"],"Points":q["points"],"Active":bool(q["active"])} for q in qs])
+                                st.download_button("Download this week's question bank (CSV)", export_df.to_csv(index=False).encode("utf-8-sig"), file_name=f"MICROSCOPE360_M{module_no}_Week{serial_no}_QuestionBank.csv", mime="text/csv", key=f"export_{code}")
+                    st.divider()
+                    setting = rows("SELECT * FROM midterm_settings WHERE module_no=?", (module_no,))[0]
+                    st.subheader("Examination release settings")
+                    st.write("Numbered tickets displayed to students: 30. Each ticket contains two different questions randomly selected from this module's active weekly banks.")
+                    ticket_count = st.number_input("Number of ticket numbers", min_value=1, max_value=60, value=int(setting["ticket_count"]), key=f"ticket_count_{module_no}")
+                    currently_open = bool(setting["is_open"])
+                    st.write("Student access:", "OPEN" if currently_open else "CLOSED")
+                    col_a,col_b = st.columns(2)
+                    with col_a:
+                        if st.button("Open this midterm", key=f"open_mid_{module_no}", type="primary"):
+                            execute("UPDATE midterm_settings SET is_open=1,ticket_count=? WHERE module_no=?", (int(ticket_count),module_no))
+                            st.success("Midterm opened for students.")
+                            st.rerun()
+                    with col_b:
+                        if st.button("Close this midterm", key=f"close_mid_{module_no}"):
+                            execute("UPDATE midterm_settings SET is_open=0,ticket_count=? WHERE module_no=?", (int(ticket_count),module_no))
+                            st.success("Midterm closed.")
+                            st.rerun()
+                    all_active = rows("SELECT COUNT(*) AS n FROM exam_questions q JOIN syllabus_topics t ON q.category=t.topic_code WHERE t.module_no=? AND q.active=1", (module_no,))[0]["n"]
+                    expected = 180 if module_no == 1 else 300
+                    st.metric("Active questions in this module", f"{all_active} / {expected}")
+                    if all_active < 60:
+                        st.error("There must be at least 60 active questions to generate 30 tickets with two different questions each.")
+            with tabs[2]:
+                st.subheader("Create student account")
+                with st.form("create_student_form", clear_on_submit=True):
+                    nu = st.text_input("New student username")
+                    nd = st.text_input("Student display name")
+                    npw = st.text_input("Temporary password", type="password")
+                    create = st.form_submit_button("Create student")
+                if create:
+                    if len(nu.strip()) < 3 or len(npw) < 10:
+                        st.error("Use a username of at least 3 characters and a temporary password of at least 10 characters.")
+                    else:
+                        try:
+                            _create_user(nu,npw,"student",nd)
+                            st.success("Student account created. Share credentials privately.")
+                        except sqlite3.IntegrityError:
+                            st.error("That username already exists.")
+                students = rows("SELECT username,display_name,active,created_at FROM platform_users WHERE role='student' ORDER BY username")
+                if students:
+                    st.dataframe(pd.DataFrame(students),use_container_width=True,hide_index=True)
+            with tabs[3]:
+                st.subheader("Midterm ticket submissions")
+                submissions = rows("SELECT id,username,module_no,ticket_no,status,created_at FROM midterm_ticket_attempts ORDER BY id DESC")
+                if submissions:
+                    st.dataframe(pd.DataFrame(submissions),use_container_width=True,hide_index=True)
+                    sid = st.selectbox("Select submission", [int(x["id"]) for x in submissions])
+                    selected = rows("SELECT * FROM midterm_ticket_attempts WHERE id=?", (sid,))[0]
+                    st.write(f"Student: **{selected['username']}** · Module {selected['module_no']} · Ticket {selected['ticket_no']}")
+                    ids = json.loads(selected["question_ids_json"])
+                    answers = json.loads(selected["answers_json"] or "{}")
+                    for qid in ids:
+                        qrow = rows("SELECT prompt,points,category FROM exam_questions WHERE id=?", (qid,))
+                        if qrow:
+                            st.markdown(f"**Question:** {qrow[0]['prompt']}")
+                            st.caption(f"Student response: {answers.get(str(qid),'No response')}")
+                    marks = st.number_input("Total mark for this ticket", min_value=0.0, max_value=100.0, value=0.0, key=f"mark_{sid}")
+                    if st.button("Save teacher mark", key=f"save_mark_{sid}"):
+                        execute("UPDATE midterm_ticket_attempts SET status=? WHERE id=?", (f"marked:{marks:g}",sid))
+                        st.success("Teacher mark saved.")
+                else:
+                    st.info("No ticket submissions yet.")
+        else:
+            st.subheader("Student midterm examination")
+            st.info("Choose the midterm that your teacher has opened. You may select one ticket number for each midterm.")
+            selected_module = st.radio("Choose examination", [1,2], format_func=lambda x: module_info[x][0], horizontal=True)
+            label, span, subtitle = module_info[selected_module]
+            setting = rows("SELECT * FROM midterm_settings WHERE module_no=?", (selected_module,))[0]
+            previous = rows("SELECT * FROM midterm_ticket_attempts WHERE username=? AND module_no=?", (user["username"],selected_module))
+            if previous:
+                st.success(f"You have already submitted Module {selected_module}, ticket {previous[0]['ticket_no']}. A second ticket cannot be selected for the same midterm.")
+                st.write("Submission status:", previous[0]["status"])
+            elif not setting["is_open"]:
+                st.warning("This midterm is not open yet. Please wait for your teacher to release it.")
+            else:
+                active_questions = rows("SELECT q.* FROM exam_questions q JOIN syllabus_topics t ON q.category=t.topic_code WHERE t.module_no=? AND q.active=1 ORDER BY q.id", (selected_module,))
+                if len(active_questions) < 60:
+                    st.error(f"The teacher's question bank currently has {len(active_questions)} active questions. At least 60 are required for 30 two-question tickets.")
+                else:
+                    state_key = f"midterm_tickets_module_{selected_module}"
+                    saved_set = rows("SELECT tickets_json FROM midterm_ticket_sets WHERE username=? AND module_no=?", (user["username"],selected_module))
+                    if saved_set:
+                        saved_ids = json.loads(saved_set[0]["tickets_json"])
+                        lookup = {int(q["id"]):q for q in active_questions}
+                        st.session_state[state_key] = {int(number):[lookup[int(qid)] for qid in pair if int(qid) in lookup] for number,pair in saved_ids.items()}
+                    elif state_key not in st.session_state:
+                        pool = active_questions.copy()
+                        random.shuffle(pool)
+                        ticket_count = int(setting["ticket_count"])
+                        needed = ticket_count * 2
+                        if len(pool) >= needed:
+                            chosen = pool[:needed]
+                            ticket_map = {n+1:[chosen[2*n],chosen[2*n+1]] for n in range(ticket_count)}
+                            st.session_state[state_key] = ticket_map
+                            ticket_ids = {str(number):[int(q["id"]) for q in pair] for number,pair in ticket_map.items()}
+                            execute("INSERT OR IGNORE INTO midterm_ticket_sets(username,module_no,tickets_json) VALUES(?,?,?)", (user["username"],selected_module,json.dumps(ticket_ids)))
+                        else:
+                            st.error("Not enough questions to prepare all tickets.")
+                    tickets = st.session_state.get(state_key,{})
+                    st.markdown("### Select your ticket number")
+                    st.caption("Each number opens one ticket containing two written questions. Your ticket is final once submitted.")
+                    cols = st.columns(6)
+                    for number in sorted(tickets):
+                        with cols[(number-1)%6]:
+                            if st.button(str(number), key=f"ticket_{selected_module}_{number}", use_container_width=True):
+                                st.session_state[f"chosen_ticket_{selected_module}"] = number
+                    ticket_no = st.session_state.get(f"chosen_ticket_{selected_module}")
+                    if ticket_no and ticket_no in tickets:
+                        st.divider()
+                        st.subheader(f"{label} · Ticket {ticket_no}")
+                        ticket_questions = tickets[ticket_no]
+                        with st.form(f"ticket_answer_form_{selected_module}_{ticket_no}"):
+                            response_map = {}
+                            for idx,q in enumerate(ticket_questions, start=1):
+                                st.markdown(f"#### Question {idx}")
+                                st.write(q["prompt"])
+                                response_map[str(q["id"])] = st.text_area("Your answer", key=f"answer_{selected_module}_{ticket_no}_{q['id']}", height=150)
+                            confirm = st.checkbox("I confirm that these are my final answers and I am submitting my selected ticket.")
+                            submit_ticket = st.form_submit_button("Submit ticket")
+                        if submit_ticket:
+                            if not confirm:
+                                st.error("Please confirm before submitting.")
+                            elif any(not value.strip() for value in response_map.values()):
+                                st.error("Please answer both questions before submitting.")
+                            else:
+                                try:
+                                    execute("INSERT INTO midterm_ticket_attempts(username,module_no,ticket_no,question_ids_json,answers_json,status) VALUES(?,?,?,?,?,?)", (user["username"],selected_module,int(ticket_no),json.dumps([q["id"] for q in ticket_questions]),json.dumps(response_map),"submitted"))
+                                    st.session_state.pop(state_key,None)
+                                    st.session_state.pop(f"chosen_ticket_{selected_module}",None)
+                                    st.success("Your ticket has been submitted successfully.")
+                                    st.rerun()
+                                except sqlite3.IntegrityError:
+                                    st.error("A ticket has already been submitted for this midterm.")
+
+# -------------------- MICRO-SCOPE AI ASSISTANT --------------------
+elif page == "MICRO-SCOPE AI Assistant":
+    st.title("MICRO-SCOPE AI Assistant")
+    st.write("Optional Gemini-powered study and research assistant. The platform's measurements remain calculated by the app; Gemini can help explain and organise results.")
+    st.warning("Do not submit identifiable patient information, confidential student records, unpublished sensitive research data or API keys. Check the provider's current data terms before sending research images.")
+    api_key = ""
+    try:
+        api_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        pass
+    if not api_key:
+        st.info("Gemini is not connected yet. Add GEMINI_API_KEY to Streamlit Cloud → App settings → Secrets to enable it.")
+        st.code('GEMINI_API_KEY = "YOUR_PRIVATE_API_KEY"')
+    else:
+        question = st.text_area("Ask about microbiology, microscopy, Crystal Violet measurements, PCR concepts, Ouchterlony interpretation or your research data.")
+        uploaded = st.file_uploader("Optional image (microscopy or Crystal Violet)", type=["png","jpg","jpeg"], key="gemini_image")
+        if st.button("Ask MICRO-SCOPE AI", type="primary", disabled=not question.strip()):
+            try:
+                from google import genai
+                client = genai.Client(api_key=api_key)
+                prompt = (
+                    "You are the educational assistant inside MICRO-SCOPE360. Be scientifically cautious. "
+                    "Do not diagnose or identify organisms from morphology alone. Do not infer cell viability "
+                    "from Crystal Violet staining. Distinguish measured values from hypotheses. "
+                    "For lab simulations, keep explanations conceptual and non-operational. User question: " + question
+                )
+                if uploaded:
+                    from PIL import Image as PILImage
+                    image_obj = PILImage.open(BytesIO(uploaded.getvalue()))
+                    response = client.models.generate_content(model="gemini-3.8-flash", contents=[prompt,image_obj])
+                else:
+                    response = client.models.generate_content(model="gemini-3.8-flash", contents=prompt)
+                st.markdown(response.text or "The model returned no text.")
+            except ImportError:
+                st.error("Gemini SDK is not installed. Add google-genai to requirements.txt and redeploy.")
+            except Exception as exc:
+                st.error(f"Gemini request failed: {exc}")
+
 # -------------------- ABOUT --------------------
 elif page == "About the Project":
-    st.title("About BIOFILM360")
-    st.write("BIOFILM360 is a research platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
+    st.title("About MICROSCOPE360")
+    st.write("MICROSCOPE360 is an integrated microbiology platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
     st.subheader("Measurement interpretation")
     st.markdown(""" - Crystal Violet stained-area percentage is a threshold-based image metric. - Crystal Violet staining does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a known scale is supplied. - Area conversion assumes square pixels and a valid image calibration. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. """)
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
-    st.caption("BIOFILM360 · Integrated research, AI training, segmentation and exploratory transport platform")
+    st.caption("MICROSCOPE360 · Integrated microbiology, research, AI and learning platform")
