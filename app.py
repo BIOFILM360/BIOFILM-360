@@ -1894,7 +1894,7 @@ elif page == "AI Microbial Identification":
 elif page == "Virtual Laboratory":
     st.markdown("""<style> div[data-testid="stForm"] {background:linear-gradient(135deg,#ffffff 0%,#f2f8f7 100%); border:1px solid #d8e7e4; border-radius:18px; padding:18px;} div[data-testid="stVerticalBlockBorderWrapper"] {transition:box-shadow .22s ease, transform .22s ease;} div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow:0 8px 24px rgba(23,51,58,.08);} div[data-testid="stProgressBar"] > div > div {transition:width .35s ease;} </style>""", unsafe_allow_html=True)
     st.title("Virtual Laboratory")
-    st.write("An interactive practical-skills simulator. Complete every decision and explain your reasoning before the illustrated reference protocol is unlocked.")
+    st.write("An interactive practical-skills simulator. Complete each practical decision first. After the final step, unlock the complete illustrated protocol with detailed explanations, purpose and importance for every stage.")
     st.info("Educational simulations only. Real laboratory work must follow your institution's approved SOPs, biosafety requirements and trained supervision.")
 
     lab_name = st.selectbox("Choose a practical simulation", list(LABS.keys()), key="virtual_lab_choice_v2")
@@ -1923,22 +1923,27 @@ elif page == "Virtual Laboratory":
             st.warning("Use the complete illustrated protocol below as a learning review, then repeat the simulation.")
 
         st.markdown("# Correct illustrated algorithm")
-        st.caption("The reference sequence is revealed only after all decisions and written rationales have been submitted.")
+        st.caption("The complete illustrated protocol is revealed only after all practical decisions have been completed.")
         for i, item in enumerate(steps):
             stage, explanation, choices, purpose, importance = item
             record = records.get(str(i), {})
             with st.container(border=True):
                 st.markdown(f"### Step {i+1}. {stage}")
                 st.markdown(_lab_diagram(lab_name, stage, i+1, total), unsafe_allow_html=True)
-                st.markdown("**Correct explanation**")
+                st.markdown("#### Detailed explanation")
                 st.write(explanation)
                 a, b = st.columns(2)
                 with a:
-                    st.markdown("**Purpose**")
+                    st.markdown("**Purpose of this step**")
                     st.write(purpose)
                 with b:
-                    st.markdown("**Why this step matters**")
+                    st.markdown("**Importance in the overall procedure**")
                     st.write(importance)
+                st.markdown("**How to understand this stage**")
+                st.write(
+                    f"This stage belongs in the workflow because it supports the next part of the procedure: {purpose} "
+                    f"When reviewing the experiment, check that the decision is consistent with the stated objective and that its limitations are respected. {importance}"
+                )
                 selected = record.get("selected", "Not answered")
                 if selected == stage:
                     st.success("Your decision: correct")
@@ -1946,9 +1951,6 @@ elif page == "Virtual Laboratory":
                     st.error("Your decision: incorrect")
                     st.markdown(f"**Your choice:** {selected}")
                     st.markdown(f"**Correct decision:** {stage}")
-                if record.get("reasoning"):
-                    with st.expander("Review your reasoning"):
-                        st.write(record["reasoning"])
         st.divider()
         st.markdown("### Final learning summary")
         st.write(lab.get("summary", "Review the sequence, controls, interpretation and limitations before applying concepts in supervised laboratory teaching."))
@@ -1973,31 +1975,23 @@ elif page == "Virtual Laboratory":
             st.write(lab.get("challenges", [])[idx] if lab.get("challenges") else "Choose the best next decision for this stage of the simulated workflow.")
             st.caption("The correct sequence, explanation and final algorithm remain hidden until you complete every step.")
             with st.form(key=key+f"_form_{idx}"):
-                selected = st.radio("Select your decision", choices, index=None, key=key+f"_choice_{idx}")
-                reasoning = st.text_area(
-                    "Explain your reasoning in detail (required)",
-                    placeholder="Explain why this is the appropriate decision, what it is intended to achieve, and what could go wrong if it is omitted...",
-                    height=120,
-                    key=key+f"_reason_{idx}"
-                )
-                submitted = st.form_submit_button("Submit decision", type="primary", use_container_width=True)
+                selected = st.radio("Choose the best next action", choices, index=None, key=key+f"_choice_{idx}")
+                submitted = st.form_submit_button("Submit and continue", type="primary", use_container_width=True)
             if submitted:
                 if not selected:
-                    st.error("Please select a decision before continuing.")
-                elif len(reasoning.strip()) < 20:
-                    st.error("Please provide a more detailed rationale (at least 20 characters).")
+                    st.error("Please select an answer before continuing.")
                 else:
-                    records[str(idx)] = {"selected": selected, "correct": selected == stage, "reasoning": reasoning.strip()}
+                    records[str(idx)] = {"selected": selected, "correct": selected == stage}
                     st.session_state[key+"_records"] = records
                     if idx + 1 >= total:
                         st.session_state[key+"_done"] = True
                     else:
                         st.session_state[key+"_index"] = idx + 1
                     st.rerun()
-        st.caption("Your answer and explanation are recorded for the final review. You will not be shown the correct answer at this stage.")
+        st.caption("Choose the best action at each checkpoint. The correct sequence and detailed teaching explanations remain hidden until all steps are completed.")
 
     st.divider()
-    st.caption("Learning assessment: one decision and one written rationale per step. The final review reveals the correct sequence, explanations, purpose and importance. This activity is formative and does not certify practical competency.")
+    st.caption("Learning assessment: one practical decision per step. After completion, the final review explains every stage of the correct sequence, including its purpose, importance and place in the overall workflow. This activity is formative and does not certify practical competency.")
 
 # -------------------- ASSESSMENT LAB --------------------
 elif page == "Assessment Lab":
@@ -2120,7 +2114,7 @@ elif page == "MICRO-SCOPE AI Assistant":
                                 {"role": "user", "content": question.strip()}
                             ],
                             temperature=0.3,
-                            max_completion_tokens= 1200
+                            max_completion_tokens=1200
                         )
                         answer = completion.choices[0].message.content or "The model returned no text."
                     except ImportError:
