@@ -1902,6 +1902,16 @@ elif page == "Virtual Laboratory":
     steps = lab["steps"]
     total = len(steps)
     key = "vl2_" + hashlib.sha1(lab_name.encode("utf-8")).hexdigest()[:12]
+    # Randomise answer-option order once per attempt. Keeping the shuffled lists
+    # in session state prevents options jumping around during Streamlit reruns.
+    shuffle_key = key + "_shuffled_choices"
+    if shuffle_key not in st.session_state:
+        shuffled_choices = {}
+        for step_index, step_item in enumerate(steps):
+            step_choices = list(step_item[2])
+            random.shuffle(step_choices)
+            shuffled_choices[str(step_index)] = step_choices
+        st.session_state[shuffle_key] = shuffled_choices
     st.markdown(f"## {lab_name}")
     st.write(lab["intro"])
 
@@ -1955,7 +1965,7 @@ elif page == "Virtual Laboratory":
         st.markdown("### Final learning summary")
         st.write(lab.get("summary", "Review the sequence, controls, interpretation and limitations before applying concepts in supervised laboratory teaching."))
         if st.button("Repeat this experiment", type="primary", key=key+"_repeat"):
-            for suffix in ("_done", "_index", "_records"):
+            for suffix in ("_done", "_index", "_records", "_shuffled_choices"):
                 st.session_state.pop(key+suffix, None)
             st.rerun()
     else:
@@ -1975,7 +1985,8 @@ elif page == "Virtual Laboratory":
             st.write(lab.get("challenges", [])[idx] if lab.get("challenges") else "Choose the best next decision for this stage of the simulated workflow.")
             st.caption("The correct sequence, explanation and final algorithm remain hidden until you complete every step.")
             with st.form(key=key+f"_form_{idx}"):
-                selected = st.radio("Choose the best next action", choices, index=None, key=key+f"_choice_{idx}")
+                display_choices = st.session_state[shuffle_key][str(idx)]
+                selected = st.radio("Choose the best next action", display_choices, index=None, key=key+f"_choice_{idx}")
                 submitted = st.form_submit_button("Submit and continue", type="primary", use_container_width=True)
             if submitted:
                 if not selected:
