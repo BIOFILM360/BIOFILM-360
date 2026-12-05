@@ -287,65 +287,173 @@ def _lab_diagram(title, stage, step_no, total, accent="#168c8c"):
 
 LABS = {
  "PCR — DNA amplification": {
-  "intro":"Follow the logic of a conventional PCR workflow, from assay design to result interpretation. The simulator focuses on concepts, controls and troubleshooting rather than instrument-specific operating settings.",
+  "intro":"Explore a conventional PCR workflow from assay planning to cautious result interpretation. The simulation focuses on concepts, controls, quality and contamination prevention rather than instrument-specific operating settings.",
+  "summary":"PCR results are interpreted only when the assay design, sample quality, controls and detection method are all acceptable. An amplification signal alone does not establish a clinical diagnosis or organism identity.",
+  "challenges":[
+   "A research question has been proposed, but the target sequence and intended use have not yet been defined. What should be clarified first?",
+   "The target is known, but the sample may contain degraded or inhibitory material. What should be reviewed before interpreting any result?",
+   "The assay requires primers. Which design decision is most important for target-specific amplification?",
+   "The reaction plan is being assembled. Which conceptual components belong in a PCR reaction?",
+   "A run is planned. Which controls are needed to evaluate successful amplification and possible contamination?",
+   "Several samples will be processed. Which quality practice helps reduce carry-over contamination?",
+   "You are reviewing the principle of thermal cycling. Which sequence describes the core phases?",
+   "The amplification stage is complete. What is the next appropriate conceptual action?",
+   "The sample shows a signal, but one control has an unexpected result. How should the finding be handled?",
+   "The result is ready for documentation. What should a scientifically responsible report include?"
+  ],
   "steps":[
-   ("Define the target and review assay design", "Identify the DNA region of interest and verify that the primer pair and assay are appropriate for the intended target.", ["Define the target and review assay design","Load the gel before preparing the assay","Interpret bands before amplification"]),
-   ("Prepare the conceptual reaction components", "A PCR reaction conceptually requires template DNA, forward and reverse primers, nucleotides, a thermostable DNA polymerase, buffer and appropriate controls.", ["Prepare the conceptual reaction components","Add antibody-coated wells","Apply a counterstain to a smear"]),
-   ("Include positive, negative and no-template controls", "Controls help distinguish successful target amplification from contamination, reagent failure or non-specific results.", ["Include positive, negative and no-template controls","Read the final gel immediately","Skip controls if the sample is known"]),
-   ("Run the thermal-cycle phases", "Denaturation separates DNA strands; annealing allows primers to bind; extension allows polymerase to synthesize complementary DNA. These phases repeat in cycles.", ["Run the thermal-cycle phases","Perform antibody washing","Measure an inhibition zone"]),
-   ("Review the amplification product", "The product may be assessed using an appropriate downstream detection method, such as gel electrophoresis, with controls considered alongside the sample.", ["Review the amplification product","Fix the bacterial smear","Read a precipitin spur"]),
-   ("Interpret the result with controls", "A target-consistent result is meaningful only when control outcomes and assay limitations are acceptable. A band alone is not definitive clinical identification.", ["Interpret the result with controls","Ignore the negative control","Report any band as a confirmed diagnosis"])
-  ]},
+   ("Define the target and intended question", "State the DNA target, the biological question and the intended application before choosing assay components. The target must match the question being investigated.", ["Define the target and intended question","Interpret a band before defining the target","Choose a result category before reviewing the assay"], "Establishes what the assay is designed to detect.", "Without a defined target, the result cannot be meaningfully interpreted."),
+   ("Review sample identity and nucleic-acid quality", "Check sample identity, integrity and the possibility of substances that interfere with amplification. A suitable quality assessment helps distinguish a true negative from a sample-related failure.", ["Review sample identity and nucleic-acid quality","Assume every sample is suitable","Ignore possible amplification inhibitors"], "Assesses whether the input material is appropriate for the assay.", "Poor-quality or inhibitory samples can produce misleading or absent signals."),
+   ("Evaluate primer specificity and assay design", "Review whether the primer pair is appropriate for the target and whether the design has been checked for likely non-specific binding. The design should be supported by suitable reference information.", ["Evaluate primer specificity and assay design","Select primers only by their label colour","Use unrelated primers for every target"], "Supports selective recognition and amplification of the intended DNA region.", "Poor design can produce non-specific products or missed targets."),
+   ("Plan the conceptual reaction components", "A conventional PCR reaction conceptually includes template DNA, forward and reverse primers, nucleotides, a thermostable DNA polymerase and a compatible buffer system. The exact validated formulation belongs to the approved assay protocol.", ["Plan the conceptual reaction components","Add antibody-coated wells","Apply a counterstain to a bacterial smear"], "Ensures the reaction contains the molecular elements required for DNA synthesis.", "Omitting or substituting a required component can invalidate the reaction."),
+   ("Include appropriate assay controls", "Plan a positive control, a negative control and a no-template control where appropriate. Controls help assess assay performance, contamination and interpretation of sample results.", ["Include appropriate assay controls","Skip controls when a sample is familiar","Treat every negative result as proof of target absence"], "Checks whether the assay and run behaved as expected.", "Without controls, a sample signal or lack of signal may be uninterpretable."),
+   ("Apply contamination-prevention principles", "Use the laboratory's approved separation, workflow and contamination-control practices. Keep pre-amplification and post-amplification activities appropriately separated under the local SOP.", ["Apply contamination-prevention principles","Move amplified material into clean preparation areas without controls","Reuse materials without following the SOP"], "Reduces the chance of carry-over DNA contaminating the assay.", "Contamination can create false-positive signals and compromise the whole run."),
+   ("Understand the thermal-cycle phases", "The conceptual cycle includes denaturation to separate DNA strands, annealing to allow primers to bind, and extension for polymerase-mediated DNA synthesis. These phases are repeated according to the validated assay design.", ["Understand the thermal-cycle phases","Perform antibody washing","Measure a bacterial inhibition zone"], "Explains how target DNA is copied through repeated cycles.", "Understanding the phases helps students interpret assay design and troubleshooting."),
+   ("Select an appropriate product-detection approach", "Choose a validated downstream detection approach suited to the assay, such as an appropriate electrophoretic or real-time signal-based method. Detection must be interpreted with the assay design in mind.", ["Select an appropriate product-detection approach","Fix the bacterial smear","Read a precipitin spur"], "Connects amplification to an observable analytical signal.", "A detection method that does not match the assay can lead to incorrect conclusions."),
+   ("Interpret sample findings alongside controls", "Assess the sample result only after checking control outcomes and run acceptance criteria. An unexpected control means the run may require investigation or repetition under the approved SOP.", ["Interpret sample findings alongside controls","Ignore an unexpected negative control","Report any signal as a confirmed diagnosis"], "Determines whether the run is valid enough for interpretation.", "Controls protect against false conclusions from contamination or assay failure."),
+   ("Document the result and its limitations", "Record the target, assay identity, control outcomes, result, deviations and relevant limitations. Avoid claiming species identity or clinical diagnosis beyond what the validated assay supports.", ["Document the result and its limitations","Report only the strongest signal","Omit control outcomes from the report"], "Creates a traceable and transparent record of the analysis.", "Clear reporting supports reproducibility and prevents overinterpretation.")
+  ]
+ },
  "Ouchterlony — double immunodiffusion": {
-  "intro":"Learn how soluble antigen and antibody diffuse through a gel and form visible precipitin lines where they meet at an appropriate equivalence relationship.",
+  "intro":"Learn how soluble antigen and antibody diffuse through a gel and form visible precipitin lines where specific binding occurs in a zone of equivalence.",
+  "summary":"Ouchterlony patterns are interpreted by line relationships: identity, non-identity or partial identity. The pattern must be considered alongside sample identity, controls and assay limitations.",
+  "challenges":[
+   "You are given a question about antigenic relationships. What should be established before preparing the comparison?",
+   "The teaching model requires a gel matrix. What property makes the matrix suitable for diffusion?",
+   "Several antigen samples will be compared with an antibody preparation. What should guide the well layout?",
+   "The wells are planned. What must be done before samples are introduced into the conceptual model?",
+   "The preparations are ready. How should their identities be handled in the simulated setup?",
+   "The gel model is prepared. What physical process allows a precipitin line to form?",
+   "Visible lines are present. What should be examined before classifying the pattern?",
+   "Two lines merge smoothly, cross, or form a spur. What do these relationships represent?",
+   "One expected line is absent. What should be reviewed before concluding that antigen is absent?",
+   "The pattern has been interpreted. What should be included in the final record?"
+  ],
   "steps":[
-   ("Understand the gel and well layout", "A central well and surrounding wells are arranged so the antigen and antibody preparations can diffuse toward one another in the gel.", ["Understand the gel and well layout","Place antibiotic discs on agar","Prepare a stained bacterial smear"]),
-   ("Assign antigen and antibody preparations", "Identify which well contains the antibody preparation and which contain the antigen samples; keep the sample identities clear.", ["Assign antigen and antibody preparations","Add DNA primers to the wells","Apply a Gram counterstain"]),
-   ("Allow the reactants to diffuse", "Antigen and antibody molecules move through the gel. Where specific binding occurs in a zone of equivalence, an insoluble immune complex can form.", ["Allow the reactants to diffuse","Heat-separate DNA strands","Measure a bacterial inhibition zone"]),
-   ("Observe the precipitin-line pattern", "Look for the relationship between lines: smooth fusion, crossing lines, or a spur-like pattern.", ["Observe the precipitin-line pattern","Count PCR cycles","Assess colony growth on a plate"]),
-   ("Classify the pattern", "Identity: fused continuous line. Non-identity: crossing lines. Partial identity: fused line with a spur, reflecting shared and non-shared determinants.", ["Classify the pattern","Call every pattern identity","Assume no line proves antigen absence"]),
-   ("State limitations and controls", "A missing line can have several explanations, including concentration or technical factors. Interpret the pattern with known controls and assay context.", ["State limitations and controls","Conclude antigen is absent without review","Ignore sample concentration"])
-  ]},
+   ("Define the antigenic comparison question", "Specify which antigen preparations are being compared and what relationship the exercise is intended to assess.", ["Define the antigenic comparison question","Classify a line before identifying the samples","Assume all samples contain identical antigens"], "Sets the scientific question for the comparison.", "A clear question prevents overinterpretation of line patterns."),
+   ("Understand the role of the gel matrix", "The gel provides a medium through which soluble antigen and antibody molecules can diffuse toward one another while remaining spatially separated at the start.", ["Understand the role of the gel matrix","Use an agar plate for antibiotic susceptibility","Use a smear as the diffusion matrix"], "Provides the environment for controlled molecular diffusion.", "The matrix makes the spatial relationship between reactants visible."),
+   ("Plan the well arrangement", "Choose a layout that allows the antigen and antibody preparations to diffuse toward one another and permits clear comparison among samples.", ["Plan the well arrangement","Place all samples in one unlabelled well","Arrange wells without considering the comparison"], "Creates a readable spatial design for the immunodiffusion comparison.", "A clear layout helps prevent sample mix-ups and supports interpretation."),
+   ("Label the sample positions", "Assign an unambiguous identity to each well position before interpreting the model. Include reference or control positions when required by the teaching design.", ["Label the sample positions","Leave wells unidentified until after reading","Swap sample labels during interpretation"], "Maintains traceability of antigen and antibody positions.", "Incorrect labels can reverse or invalidate the interpretation."),
+   ("Assign antigen and antibody preparations", "Identify which preparation contains antibody and which contains each antigen sample. Keep sample identities consistent throughout the exercise.", ["Assign antigen and antibody preparations","Add DNA primers to the wells","Apply a Gram counterstain"], "Ensures that the observed line relationships are attributed to the correct preparations.", "The pattern has no useful meaning if sample identities are uncertain."),
+   ("Understand diffusion and immune-complex formation", "Antigen and antibody molecules diffuse through the gel. A visible precipitate may form where specific binding occurs at an appropriate antigen-to-antibody relationship.", ["Understand diffusion and immune-complex formation","Heat-separate DNA strands","Measure a bacterial inhibition zone"], "Explains the physical and immunological basis of the precipitin line.", "This principle is essential for understanding why and where lines appear."),
+   ("Observe line continuity and position", "Examine the shape, continuity and relationship of the precipitin lines rather than relying only on their presence or intensity.", ["Observe line continuity and position","Count PCR cycles","Assess colony growth on a plate"], "Captures the visual evidence needed for pattern classification.", "Careful observation reduces misclassification of related patterns."),
+   ("Classify identity, non-identity or partial identity", "Identity is represented by a fused continuous line; non-identity by crossing lines; partial identity by a fused line with a spur, indicating shared and non-shared antigenic determinants.", ["Classify identity, non-identity or partial identity","Call every pattern identity","Assume no line proves antigen absence"], "Translates the line pattern into an antigenic relationship.", "Correct classification is the central interpretation of the method."),
+   ("Review controls and alternative explanations", "A missing or atypical line can reflect concentration, diffusion, sample quality or technical factors. Review controls and the assay context before drawing a conclusion.", ["Review controls and alternative explanations","Conclude antigen is absent without review","Ignore sample concentration"], "Checks whether the observed pattern is reliable.", "An absent line is not automatically proof that an antigen is absent."),
+   ("Document the pattern and interpretation", "Record the sample layout, observed line relationship, controls, interpretation and limitations. Preserve the distinction between an observed pattern and a broader biological conclusion.", ["Document the pattern and interpretation","Report a conclusion without describing the pattern","Discard the sample layout"], "Creates a transparent record of the immunodiffusion result.", "Documentation allows another learner or reviewer to verify the interpretation.")
+  ]
+ },
  "Gram staining": {
-  "intro":"Practise the sequence and understand why Gram-positive cells generally remain purple while Gram-negative cells become pink after counterstaining.",
+  "intro":"Practise the logic and quality checks of Gram staining. The simulation covers the sequence, differential staining principle, microscopy and cautious reporting.",
+  "summary":"Gram reaction and morphology are preliminary descriptive findings. Smear quality, culture age, decolorization and microscopy affect the result; Gram appearance alone does not establish species identity.",
+  "challenges":[
+   "A specimen arrives for a teaching demonstration. What should be confirmed before beginning?",
+   "The sample is ready for slide preparation. What kind of smear supports interpretation?",
+   "The smear has been prepared. What must happen before staining proceeds?",
+   "The differential staining sequence begins. Which reagent is the primary stain?",
+   "The primary stain has been applied. Which reagent acts as the mordant?",
+   "The smear now requires differentiation. What is the purpose of decolorization?",
+   "After differentiation, what reagent provides the counterstain?",
+   "The slide is ready for examination. What should be assessed microscopically?",
+   "The staining appears unusually pale or uniformly purple. What quality factors should be reviewed?",
+   "The observations are complete. How should the result be reported?"
+  ],
   "steps":[
-   ("Prepare a thin smear and allow it to dry", "A properly prepared, appropriately fixed smear supports clear microscopic interpretation. Excessively thick or damaged smears can distort results.", ["Prepare a thin smear and allow it to dry","Apply the counterstain first","Observe the wet culture directly"]),
-   ("Apply the primary stain: crystal violet", "Crystal violet initially stains bacterial cells purple, regardless of their Gram classification.", ["Apply the primary stain: crystal violet","Apply safranin","Use the decolorizer as the first stain"]),
-   ("Apply the mordant: iodine", "Iodine forms a crystal-violet–iodine complex that helps retain the primary stain, especially in Gram-positive cell walls.", ["Apply the mordant: iodine","Apply immersion oil","Add a fluorescent antibody"]),
-   ("Perform controlled decolorization", "The decolorization step differentiates the groups: Gram-negative cells lose the primary stain more readily; Gram-positive cells generally retain it.", ["Perform controlled decolorization","Repeat crystal violet indefinitely","Skip directly to microscopy"]),
-   ("Apply the counterstain: safranin", "Previously decolorized Gram-negative cells take up the counterstain and appear pink/red; Gram-positive cells remain predominantly purple.", ["Apply the counterstain: safranin","Apply iodine again as the final stain","Add an antigen-antibody conjugate"]),
-   ("Examine and report with quality checks", "Assess cell morphology, arrangement and staining quality. Over-decolorization, under-decolorization, culture age and smear thickness can affect interpretation.", ["Examine and report with quality checks","Report species identity from colour alone","Ignore smear quality"])
-  ]},
+   ("Confirm specimen identity and suitability", "Check the specimen label, source, teaching objective and suitability for the staining exercise before interpreting any microscopic finding.", ["Confirm specimen identity and suitability","Begin staining an unidentified slide","Assume every specimen has the same expected morphology"], "Establishes traceability and context for the observation.", "An unidentified or unsuitable specimen cannot support a reliable report."),
+   ("Prepare a thin, representative smear", "A thin and even smear helps produce interpretable staining and reduces overlap. Thick or uneven material can obscure cell shape and staining reaction.", ["Prepare a thin, representative smear","Apply the counterstain first","Observe an unsuitable wet preparation as a completed Gram stain"], "Creates a specimen layer suitable for differential staining and microscopy.", "Smear thickness strongly influences decolorization and visual interpretation."),
+   ("Allow the preparation to dry and follow approved fixation", "The preparation must be appropriately dried and fixed according to the institution's approved teaching SOP before staining. The simulator does not replace local procedural instructions.", ["Allow the preparation to dry and follow approved fixation","Proceed with staining while the smear is wet","Skip all preparation checks"], "Helps the material remain appropriately associated with the slide during staining.", "Poor preparation can cause specimen loss, distortion or unsafe handling."),
+   ("Apply the primary stain: crystal violet", "Crystal violet initially colours bacterial cells purple, regardless of their Gram classification.", ["Apply the primary stain: crystal violet","Apply safranin as the first stain","Use decolorizer as the primary stain"], "Provides the initial colour taken up by the cells.", "It establishes the starting point for the differential staining sequence."),
+   ("Apply the mordant: iodine", "Iodine supports formation of a crystal-violet–iodine complex that is retained more effectively by many Gram-positive cell walls.", ["Apply the mordant: iodine","Apply immersion oil as the mordant","Add a fluorescent antibody"], "Helps retain the primary stain during the differential stage.", "Without the mordant concept, the basis of Gram differentiation is misunderstood."),
+   ("Understand controlled decolorization", "The decolorization stage differentiates groups: Gram-negative cells generally lose the primary stain more readily, while Gram-positive cells generally retain it. Interpretation depends on appropriate technique under the SOP.", ["Understand controlled decolorization","Repeat crystal violet indefinitely","Skip directly to microscopy"], "Creates the differential step that separates the staining responses.", "Over- or under-decolorization can produce misleading Gram reactions."),
+   ("Apply the counterstain: safranin", "Previously decolorized Gram-negative cells take up the counterstain and appear pink/red; Gram-positive cells usually remain predominantly purple.", ["Apply the counterstain: safranin","Apply iodine again as the final stain","Add an antigen-antibody conjugate"], "Makes decolorized cells visible in a contrasting colour.", "The counterstain completes the differential colour pattern."),
+   ("Examine morphology and arrangement", "Assess cell shape, arrangement, staining reaction, distribution and the quality of the microscopic field. Use appropriate microscopy practice and institutional guidance.", ["Examine morphology and arrangement","Report species identity from colour alone","Ignore cell arrangement"], "Turns the stained preparation into structured descriptive observations.", "Morphology and arrangement provide context but are not definitive species identification."),
+   ("Evaluate staining quality and possible errors", "Review smear thickness, preparation quality, culture age, stain quality and decolorization as possible influences on an unexpected appearance.", ["Evaluate staining quality and possible errors","Assume every unusual colour is a new organism","Ignore the quality of the preparation"], "Checks whether the visual result is technically credible.", "Quality review prevents avoidable false interpretation."),
+   ("Report the Gram reaction with limitations", "Report the observed Gram reaction, morphology, arrangement and any quality limitations. Do not infer a genus or species from colour and shape alone.", ["Report the Gram reaction with limitations","Report species identity from colour alone","Omit any note about poor staining quality"], "Produces a concise, evidence-based microscopy record.", "Cautious reporting prevents descriptive findings from being mistaken for definitive identification.")
+  ]
+ },
  "Antimicrobial susceptibility — disk diffusion": {
-  "intro":"Explore the logic of antimicrobial susceptibility testing and interpretation. This is a simulated decision pathway; clinical interpretation must use the current validated standard and organism-specific breakpoints.",
+  "intro":"Explore the logic of antimicrobial susceptibility testing and interpretation. This is a simulated decision pathway; clinical interpretation must use current validated standards and organism-specific breakpoints.",
+  "summary":"Disk-diffusion results are interpreted using a validated method, quality-control acceptance and organism-specific breakpoints. Zone size alone is not a universal measure of clinical effectiveness.",
+  "challenges":[
+   "A susceptibility test is requested. What must be known about the organism and method first?",
+   "The laboratory is preparing to review the test. What quality information is essential?",
+   "The simulated plate and disc positions are shown. What should be checked before interpreting zones?",
+   "The method requires a consistent test inoculum. What principle matters most?",
+   "The plate has been processed according to an approved SOP. What should be evaluated around each disc?",
+   "The zone measurements are available. What reference should be used for interpretation?",
+   "A breakpoint table is available. Which factors determine the correct criteria?",
+   "One result appears unusual. What should happen before reporting it?",
+   "The interpretation categories have been assigned. What should be reviewed alongside them?",
+   "The report is ready. What should the final result communicate?"
+  ],
   "steps":[
-   ("Confirm organism identity and test suitability", "The organism and test method must be appropriate for the selected standardized susceptibility method.", ["Confirm organism identity and test suitability","Choose breakpoints before identifying the organism","Interpret a zone without knowing the organism"]),
-   ("Check method quality and control status", "Media, antimicrobial discs, inoculum quality and quality-control results influence reliability. Follow the current laboratory standard for all operational parameters.", ["Check method quality and control status","Ignore quality control","Use expired discs without documentation"]),
-   ("Review the simulated plate and disc layout", "The educational plate represents antimicrobial discs placed on an inoculated agar surface; the simulator does not provide live-culture handling instructions.", ["Review the simulated plate and disc layout","Add PCR primers to the plate","Read antibody precipitin lines"]),
-   ("Assess the inhibition zones", "The clear zone around a disc is measured according to the applicable standard; the zone diameter is not interpreted in isolation.", ["Assess the inhibition zones","Measure the colour of the disc","Count PCR amplicons"]),
-   ("Apply current organism-specific breakpoints", "Compare measurements with the current CLSI or EUCAST criteria applicable to the organism, drug and method; categories can include susceptible, increased exposure/intermediate, or resistant depending on the standard.", ["Apply current organism-specific breakpoints","Use one universal breakpoint for every organism","Guess susceptibility from the largest disc"]),
-   ("Validate and report the result", "Check quality-control acceptance, unusual phenotypes and method limitations before reporting. Susceptibility categories support, but do not replace, clinical judgement.", ["Validate and report the result","Report without checking controls","Assume in-vitro susceptibility guarantees cure"])
-  ]},
+   ("Confirm organism identity and test suitability", "The organism and test method must be appropriate for the selected standardized susceptibility method. The method and organism determine which interpretive criteria can be used.", ["Confirm organism identity and test suitability","Choose breakpoints before identifying the organism","Interpret a zone without knowing the organism"], "Ensures that the selected test and interpretation are appropriate.", "Breakpoints are not interchangeable across all organisms and methods."),
+   ("Review the current validated method and quality controls", "Check the applicable laboratory standard, media and reagent quality, disc integrity and quality-control status. Follow the current approved SOP for all operational parameters.", ["Review the current validated method and quality controls","Ignore quality control","Use expired discs without documentation"], "Confirms that the test system is operating within accepted quality requirements.", "A technically invalid test can lead to incorrect susceptibility categorization."),
+   ("Review the simulated plate and disc layout", "Confirm that the educational plate represents the intended organism and antimicrobial disc set, and that the positions can be identified without ambiguity.", ["Review the simulated plate and disc layout","Add PCR primers to the plate","Read antibody precipitin lines"], "Establishes which zones correspond to which antimicrobial agents.", "Mislabelled or confused discs invalidate the interpretation."),
+   ("Understand inoculum standardization", "The test relies on a standardized inoculum concept so that growth density does not distort zone interpretation. Exact preparation and acceptance parameters must come from the current validated SOP.", ["Understand inoculum standardization","Use any growth density without review","Change the test method between samples"], "Supports comparability of the test conditions.", "Inoculum variation can alter zone sizes and lead to false categorization."),
+   ("Assess the inhibition-zone measurements", "The clear zone around a disc is measured according to the applicable standard. The measurement must be associated with the correct antimicrobial and interpreted in context.", ["Assess the inhibition-zone measurements","Measure the colour of the disc","Count PCR amplicons"], "Converts the visible growth pattern into a standardized measurement.", "A measurement without correct identification and method context is not interpretable."),
+   ("Select the current organism-specific breakpoint source", "Use the current CLSI or EUCAST criteria applicable to the organism, antimicrobial, method and reporting context. Do not mix criteria from different standards without justification.", ["Select the current organism-specific breakpoint source","Use one universal breakpoint for every organism","Guess susceptibility from the largest disc"], "Links the measured zone to a recognized interpretation framework.", "Breakpoints depend on organism-drug combinations and may be revised."),
+   ("Apply the correct interpretive criteria", "Compare the measured zone with the relevant organism- and drug-specific criteria. Categories and terminology must match the chosen current standard.", ["Apply the correct interpretive criteria","Use a breakpoint from an unrelated organism","Guess the category from visual appearance"], "Translates the measurement into a standardized susceptibility category.", "Incorrect criteria can misclassify an isolate."),
+   ("Investigate unusual results and QC failures", "Review unexpected phenotypes, control results, method deviations and possible technical issues. A failed quality-control result must be addressed before patient-related reporting.", ["Investigate unusual results and QC failures","Report without checking controls","Ignore an unexpected phenotype"], "Determines whether the result is reliable and whether further review is needed.", "Unresolved QC failures can make the test result invalid."),
+   ("Review clinical and methodological limitations", "Consider the limits of in-vitro testing, the organism, test method and current interpretive standard. Susceptibility categories support clinical decisions but do not independently guarantee treatment success.", ["Review clinical and methodological limitations","Assume in-vitro susceptibility guarantees cure","Ignore the method used"], "Places the laboratory finding in its proper interpretive context.", "Prevents laboratory categories from being overstated as clinical outcomes."),
+   ("Validate and report the result", "Record the organism, method, antimicrobial, measurement, breakpoint source, category, QC status and relevant limitations in accordance with local reporting policy.", ["Validate and report the result","Report without documenting the method","Assume the largest zone always means best treatment"], "Produces a traceable susceptibility report.", "Complete reporting supports safe interpretation, audit and reproducibility.")
+  ]
+ },
  "Chicken-egg inoculation — conceptual model": {
-  "intro":"A biosafety-focused learning pathway covering the purpose of embryonated-egg systems, route selection as a concept, observation and interpretation. This is a non-operational simulation only: it intentionally omits inoculation technique, site coordinates, volumes, timing and incubation parameters.",
+  "intro":"A biosafety-focused learning pathway covering the purpose of embryonated-egg systems, study planning, welfare oversight and interpretation. This is a non-operational simulation only; it intentionally excludes inoculation technique, route coordinates, volumes, timing and incubation parameters.",
+  "summary":"Embryonated-egg systems require institutional approval, risk assessment, trained supervision and predefined welfare endpoints. This learning model does not authorize or teach real inoculation procedures.",
+  "challenges":[
+   "A learner is asked to explain why an embryonated-egg model might be discussed. What should be defined first?",
+   "A proposed study involves biological material. What must be reviewed before any real activity?",
+   "Different research questions may relate to different biological compartments. How should route concepts be considered?",
+   "The model involves an organism or biological agent. What determines whether the work is permissible?",
+   "A study plan is being reviewed. What should be established for welfare oversight?",
+   "The simulation presents observation categories. What is the correct way to monitor outcomes?",
+   "A change is observed. How should it be interpreted?",
+   "The exercise has ended. What should be documented?",
+   "Biological material remains after the exercise. How should it be managed?",
+   "The learner is preparing a summary. What is essential to communicate about the model?"
+  ],
   "steps":[
-   ("Define the learning objective and biological risk", "Establish why an embryonated-egg model is being discussed and whether the exercise is an approved, supervised teaching simulation.", ["Define the learning objective and biological risk","Begin manipulation before risk review","Assume all agents are harmless"]),
-   ("Review approvals, containment and trained supervision", "Any real work involving infectious material requires institutional approval, a risk assessment, appropriate containment and trained supervision. This simulator does not authorize practical work.", ["Review approvals, containment and trained supervision","Choose a route from convenience alone","Skip institutional biosafety review"]),
-   ("Compare route concepts at a high level", "Different routes are associated with different research questions and biological compartments. Select a route only within an approved protocol; no practical route instructions are provided here.", ["Compare route concepts at a high level","Use the same route for every research question","Choose a route without a defined endpoint"]),
-   ("Understand monitoring and humane endpoints", "The conceptual workflow includes predefined observation criteria, welfare considerations and stopping rules under institutional oversight.", ["Understand monitoring and humane endpoints","Observe without predefined endpoints","Ignore welfare considerations"]),
-   ("Interpret observations against controls", "Observations must be compared with appropriate controls and the study question; non-specific changes should not be treated as proof of a particular agent.", ["Interpret observations against controls","Assume any change confirms the target","Discard control observations"]),
-   ("Document outcomes and follow approved disposal", "Record the outcome and deviations. Any real biological materials must be handled and disposed of only under the institution's approved biosafety procedures.", ["Document outcomes and follow approved disposal","Dispose of materials as ordinary waste by default","Leave biological materials undocumented"])
-  ]},
+   ("Define the learning objective and model rationale", "State the educational or research question and explain why an embryonated-egg model is being discussed. Consider whether an alternative model could address the question.", ["Define the learning objective and model rationale","Begin manipulation before defining the question","Assume every model is appropriate for every question"], "Clarifies the purpose and scientific rationale for discussing the model.", "A defined objective supports ethical and scientifically relevant model selection."),
+   ("Review institutional approval and risk assessment", "Any real work involving biological material requires appropriate institutional review, risk assessment, approved facilities and trained supervision. This simulator does not grant authorization.", ["Review institutional approval and risk assessment","Choose a route from convenience alone","Skip institutional biosafety review"], "Establishes whether the proposed work is permitted and appropriately controlled.", "Approval and risk review protect learners, staff, the environment and study integrity."),
+   ("Compare route concepts only at a high level", "Different route concepts are associated with different biological compartments and research questions. Selection must be made only within an approved protocol; no practical route instructions are provided here.", ["Compare route concepts only at a high level","Use the same route for every research question","Choose a route without a defined endpoint"], "Connects the model concept to the scientific question without providing operational instructions.", "Route choice is a scientific and oversight decision, not a convenience choice."),
+   ("Confirm model suitability and oversight", "Confirm that the model is scientifically justified, permitted by institutional oversight and supported by appropriate expertise and facilities.", ["Confirm model suitability and oversight","Assume all biological agents are harmless","Proceed without trained supervision"], "Checks that the model is appropriate and responsibly governed.", "The model must not be used outside approved institutional controls."),
+   ("Define welfare monitoring and humane endpoints", "Establish predefined observation criteria, welfare considerations and stopping rules under institutional oversight before any real study begins.", ["Define welfare monitoring and humane endpoints","Observe without predefined endpoints","Ignore welfare considerations"], "Places welfare monitoring at the centre of study planning.", "Predefined endpoints reduce avoidable harm and support consistent oversight."),
+   ("Understand the monitoring framework", "The conceptual workflow includes scheduled observations under the approved plan, clear documentation and escalation when predefined concerns arise. Operational details belong to the approved protocol.", ["Understand the monitoring framework","Observe without recording findings","Change criteria after seeing the outcome"], "Provides a consistent framework for evaluating the model.", "Consistent monitoring helps distinguish planned observations from unstructured impressions."),
+   ("Interpret observations against controls", "Compare observations with appropriate controls and the study question. Non-specific changes should not be treated as proof of a particular agent or mechanism.", ["Interpret observations against controls","Assume any change confirms the target","Discard control observations"], "Connects observations to the study design and evidence.", "Controls help avoid attributing unrelated effects to the target."),
+   ("Record outcomes and deviations", "Document observations, deviations, oversight decisions and the interpretation. Keep the record factual and distinguish observations from hypotheses.", ["Record outcomes and deviations","Leave deviations undocumented","Report only the preferred outcome"], "Creates an auditable account of what was observed.", "Transparent documentation is essential for review and reproducibility."),
+   ("Follow approved biological-material management", "Any real biological materials must be handled, transported and disposed of only under the institution's approved biosafety procedures and applicable regulations.", ["Follow approved biological-material management","Dispose of materials as ordinary waste by default","Leave biological materials undocumented"], "Ensures that materials are managed under appropriate containment and policy.", "Improper disposal can create safety and environmental risks."),
+   ("Communicate limitations and oversight requirements", "Summarize the model's purpose, approval context, welfare safeguards, observations and limitations. Make clear that a conceptual simulation is not a practical authorization or substitute for training.", ["Communicate limitations and oversight requirements","Present the simulation as authorization to perform the procedure","Omit welfare and approval information"], "Ensures the learning outcome is communicated responsibly.", "Clear boundaries prevent an educational model from being mistaken for an approved SOP.")
+  ]
+ },
  "ELISA — enzyme-linked immunosorbent assay": {
-  "intro":"Follow the logic of an ELISA workflow: immobilization, specific binding, enzyme-linked detection, signal development and control-based interpretation.",
+  "intro":"Follow the logic of an ELISA workflow: assay selection, binding interactions, washing, enzyme-linked detection, signal measurement and control-based interpretation.",
+  "summary":"ELISA interpretation depends on assay format, specificity, controls, calibration or cutoff and validated acceptance criteria. A signal should not be interpreted in isolation.",
+  "challenges":[
+   "A laboratory question asks whether an antigen or antibody is being detected. What must be selected first?",
+   "The format is selected. What should be reviewed about the capture component or sample?",
+   "Unoccupied plate surfaces may bind material nonspecifically. What conceptual step addresses this?",
+   "The target-binding stage is planned. What is the role of the specific binding partner?",
+   "Unbound material may remain after binding. What is the purpose of washing?",
+   "The assay needs a detectable signal. What does the enzyme-linked component provide?",
+   "A substrate is associated with the enzyme label. What is the purpose of signal development?",
+   "A plate reader produces values. What should the values be compared with?",
+   "A sample signal is near the decision threshold. What else should be reviewed?",
+   "The assay interpretation is complete. What should be included in the report?"
+  ],
   "steps":[
-   ("Select the ELISA format and assay question", "Clarify whether the assay is direct, indirect, sandwich or competitive, because the target and detection arrangement differ.", ["Select the ELISA format and assay question","Choose a Gram stain format","Start signal development before defining the target"]),
-   ("Immobilize the capture component or sample", "In a plate-based assay, the relevant antigen, antibody or capture reagent is associated with the well surface according to the chosen format.", ["Immobilize the capture component or sample","Add a PCR extension enzyme","Apply a bacterial counterstain"]),
-   ("Block unoccupied binding sites", "A blocking step reduces non-specific adsorption to the plate surface and helps improve assay specificity.", ["Block unoccupied binding sites","Skip directly to reading absorbance","Decolorize the plate"]),
-   ("Add the specific binding partner and wash", "The target-specific binding interaction occurs, followed by washing to remove unbound material. The exact order depends on the ELISA format.", ["Add the specific binding partner and wash","Measure inhibition zones","Allow antigens to diffuse through agar"]),
-   ("Add enzyme-linked detection and develop signal", "An enzyme label acts on its substrate to produce a measurable signal. Signal direction and strength depend on the assay design.", ["Add enzyme-linked detection and develop signal","Add safranin","Run thermal cycling"]),
-   ("Read against standards and controls", "Interpret the signal using the assay's calibration or cutoff, positive and negative controls, and validated acceptance criteria.", ["Read against standards and controls","Call every strong signal positive without controls","Ignore the assay cutoff"])
-  ]}
+   ("Define the assay question and select the ELISA format", "Clarify whether the assay is direct, indirect, sandwich or competitive. The target and detection arrangement differ among formats, so the format must match the analytical question.", ["Define the assay question and select the ELISA format","Choose a Gram stain format","Start signal development before defining the target"], "Aligns the assay architecture with the target being measured.", "A mismatch between assay format and question can invalidate interpretation."),
+   ("Identify the capture component or sample", "Determine which antigen, antibody or sample component is immobilized or captured according to the chosen format. Keep the target and capture roles clear.", ["Identify the capture component or sample","Add a PCR extension enzyme","Apply a bacterial counterstain"], "Establishes the first specific recognition component of the assay.", "The capture arrangement determines what the assay can detect."),
+   ("Understand blocking of nonspecific binding sites", "A blocking step reduces nonspecific adsorption to unoccupied plate surfaces and helps improve assay specificity.", ["Understand blocking of nonspecific binding sites","Skip directly to reading absorbance","Decolorize the plate"], "Reduces background binding unrelated to the target.", "High nonspecific background can obscure true assay differences."),
+   ("Add the target-specific binding partner conceptually", "The appropriate antigen or antibody binding partner interacts with the target according to the selected ELISA format. The order of components depends on the assay design.", ["Add the target-specific binding partner conceptually","Measure inhibition zones","Allow antigens to diffuse through agar"], "Creates the specific recognition event measured by the assay.", "Specific binding is the basis of ELISA selectivity."),
+   ("Understand the role of washing", "Washing removes unbound or weakly associated material between assay stages. The sequence and acceptance criteria depend on the validated assay protocol.", ["Understand the role of washing","Skip all washing steps","Add a Gram counterstain"], "Reduces background by removing material that is not specifically retained.", "Insufficient washing can produce elevated background and misleading signals."),
+   ("Add the enzyme-linked detection component", "An enzyme-linked detection reagent is associated with the target-binding complex according to the assay format. Its role is to connect molecular recognition to a measurable signal.", ["Add the enzyme-linked detection component","Run thermal cycling","Measure a bacterial inhibition zone"], "Provides the enzyme activity needed for signal generation.", "The detection arrangement determines whether signal is related to target presence or amount."),
+   ("Understand substrate-based signal development", "The enzyme acts on a compatible substrate to produce a measurable signal. The relationship between signal and target depends on whether the assay is direct, indirect, sandwich or competitive.", ["Understand substrate-based signal development","Apply safranin","Read a precipitin spur"], "Converts molecular recognition into an observable analytical output.", "Signal direction and strength must be interpreted according to assay design."),
+   ("Measure the signal with appropriate instrumentation", "Use the validated measurement approach for the assay, such as an appropriate absorbance or other signal readout. Instrument output should be checked for quality and range.", ["Measure the signal with appropriate instrumentation","Estimate the result by eye only","Count bacterial colonies"], "Produces a quantitative or semi-quantitative signal for interpretation.", "Consistent measurement improves comparability and reduces subjective reading."),
+   ("Interpret against standards and controls", "Compare the signal with the assay's calibration curve or cutoff and review positive, negative and other required controls. Apply validated acceptance criteria before assigning a result.", ["Interpret against standards and controls","Call every strong signal positive without controls","Ignore the assay cutoff"], "Determines whether the observed signal meets the assay's interpretation rules.", "Controls and calibration protect against false-positive and false-negative conclusions."),
+   ("Report the result with assay limitations", "Document the assay format, target, control outcomes, calibration or cutoff, result and limitations. Avoid interpreting a signal beyond what the validated assay supports.", ["Report the result with assay limitations","Report only the strongest signal","Omit the assay cutoff and controls"], "Creates a complete and interpretable assay record.", "Transparent reporting supports quality review and responsible use of results.")
+  ]
+ }
 }
 
 
@@ -1784,68 +1892,112 @@ elif page == "AI Microbial Identification":
 
 # -------------------- VIRTUAL LABORATORY --------------------
 elif page == "Virtual Laboratory":
+    st.markdown("""<style> div[data-testid="stForm"] {background:linear-gradient(135deg,#ffffff 0%,#f2f8f7 100%); border:1px solid #d8e7e4; border-radius:18px; padding:18px;} div[data-testid="stVerticalBlockBorderWrapper"] {transition:box-shadow .22s ease, transform .22s ease;} div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow:0 8px 24px rgba(23,51,58,.08);} div[data-testid="stProgressBar"] > div > div {transition:width .35s ease;} </style>""", unsafe_allow_html=True)
     st.title("Virtual Laboratory")
-    st.write("A practical-skills learning environment with guided visual stages, decision checkpoints, instant correction and a scored completion report.")
-    st.info("These are educational simulations. Follow your institution's approved SOPs, biosafety rules and instructor supervision for any real laboratory work.")
-    lab_name = st.selectbox("Choose a simulation", list(LABS.keys()), key="virtual_lab_choice")
+    st.write("An interactive practical-skills simulator. Complete every decision and explain your reasoning before the illustrated reference protocol is unlocked.")
+    st.info("Educational simulations only. Real laboratory work must follow your institution's approved SOPs, biosafety requirements and trained supervision.")
+
+    lab_name = st.selectbox("Choose a practical simulation", list(LABS.keys()), key="virtual_lab_choice_v2")
     lab = LABS[lab_name]
-    st.markdown(f"### {lab_name}")
+    steps = lab["steps"]
+    total = len(steps)
+    key = "vl2_" + hashlib.sha1(lab_name.encode("utf-8")).hexdigest()[:12]
+    st.markdown(f"## {lab_name}")
     st.write(lab["intro"])
-    total = len(lab["steps"])
-    key = "vl_" + str(abs(hash(lab_name)))
+
     if st.session_state.get(key + "_done"):
-        st.success(f"Simulation completed · Score: {st.session_state.get(key + '_score', 0)}/{total*10}")
-        pct = round(100*st.session_state.get(key + "_score",0)/(total*10))
-        st.metric("Performance", f"{pct}%")
+        records = st.session_state.get(key + "_records", {})
+        score = sum(1 for item in records.values() if item.get("correct"))
+        pct = round(100 * score / total) if total else 0
+        st.success("All practical decisions completed. Your illustrated reference protocol is now unlocked.")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Correct decisions", f"{score}/{total}")
+        c2.metric("Performance", f"{pct}%")
+        c3.metric("Steps completed", f"{total}/{total}")
+        st.progress(1.0)
         if pct >= 90:
-            st.success("Excellent procedural understanding.")
+            st.success("Excellent procedural reasoning. Review the reference algorithm to consolidate the sequence.")
         elif pct >= 70:
-            st.info("Good progress. Review the steps where you lost marks.")
+            st.info("Good work. Compare your decisions with the illustrated protocol and revisit the steps you missed.")
         else:
-            st.warning("Review the explanations and repeat the simulation to improve your score.")
-        if st.button("Repeat simulation", key=key+"_repeat"):
-            for suffix in ("_done","_score","_index","_answers","_feedback"):
+            st.warning("Use the complete illustrated protocol below as a learning review, then repeat the simulation.")
+
+        st.markdown("# Correct illustrated algorithm")
+        st.caption("The reference sequence is revealed only after all decisions and written rationales have been submitted.")
+        for i, item in enumerate(steps):
+            stage, explanation, choices, purpose, importance = item
+            record = records.get(str(i), {})
+            with st.container(border=True):
+                st.markdown(f"### Step {i+1}. {stage}")
+                st.markdown(_lab_diagram(lab_name, stage, i+1, total), unsafe_allow_html=True)
+                st.markdown("**Correct explanation**")
+                st.write(explanation)
+                a, b = st.columns(2)
+                with a:
+                    st.markdown("**Purpose**")
+                    st.write(purpose)
+                with b:
+                    st.markdown("**Why this step matters**")
+                    st.write(importance)
+                selected = record.get("selected", "Not answered")
+                if selected == stage:
+                    st.success("Your decision: correct")
+                else:
+                    st.error("Your decision: incorrect")
+                    st.markdown(f"**Your choice:** {selected}")
+                    st.markdown(f"**Correct decision:** {stage}")
+                if record.get("reasoning"):
+                    with st.expander("Review your reasoning"):
+                        st.write(record["reasoning"])
+        st.divider()
+        st.markdown("### Final learning summary")
+        st.write(lab.get("summary", "Review the sequence, controls, interpretation and limitations before applying concepts in supervised laboratory teaching."))
+        if st.button("Repeat this experiment", type="primary", key=key+"_repeat"):
+            for suffix in ("_done", "_index", "_records"):
                 st.session_state.pop(key+suffix, None)
             st.rerun()
     else:
         idx = int(st.session_state.get(key+"_index", 0))
-        score = int(st.session_state.get(key+"_score", 0))
-        answers = st.session_state.get(key+"_answers", {})
-        st.progress(idx/total)
-        st.caption(f"Checkpoint {idx+1} of {total} · Current score: {score}/{total*10}")
-        stage, explanation, choices = lab["steps"][idx]
-        st.markdown(_lab_diagram(lab_name, stage, idx+1, total), unsafe_allow_html=True)
-        st.markdown(f"#### {('What is the first stage?' if idx == 0 else 'What is the next correct stage?')}")
-        st.write("Choose the best answer to continue the simulated workflow.")
-        checked_key = key+f"_checked_{idx}"
-        selected = st.radio("Your choice", choices, key=key+f"_choice_{idx}", index=None,
-                            disabled=st.session_state.get(checked_key, False))
-        if st.button("Check my step", type="primary", key=key+f"_check_{idx}",
-                      disabled=(not selected or st.session_state.get(checked_key, False))):
-            correct = selected == stage
-            answers[str(idx)] = {"selected":selected,"correct":correct}
-            st.session_state[key+"_answers"] = answers
-            if correct:
-                st.session_state[key+"_score"] = score + 10
-            st.session_state[checked_key] = True
-            st.rerun()
-        if st.session_state.get(checked_key):
-            result = answers.get(str(idx), {})
-            if result.get("correct"):
-                st.success("Correct · +10 points")
-            else:
-                st.error("Not quite · 0 points for this checkpoint")
-                st.markdown(f"**Correct stage:** {stage}")
-            st.info(explanation)
-            if st.button("Finish simulation" if idx == total-1 else "Continue to next step", key=key+f"_next_{idx}"):
-                st.session_state.pop(checked_key, None)
-                if idx == total-1:
-                    st.session_state[key+"_done"] = True
+        records = st.session_state.get(key+"_records", {})
+        score = sum(1 for item in records.values() if item.get("correct"))
+        st.progress(idx / total)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Current step", f"{idx+1} / {total}")
+        c2.metric("Correct so far", f"{score}")
+        c3.metric("Reference protocol", "Locked 🔒")
+        stage, explanation, choices, purpose, importance = steps[idx]
+        with st.container(border=True):
+            st.markdown(f"### Decision {idx+1}: {lab_name}")
+            st.markdown(_lab_diagram(lab_name, "Decision checkpoint", idx+1, total), unsafe_allow_html=True)
+            st.markdown("#### Your practical task")
+            st.write(lab.get("challenges", [])[idx] if lab.get("challenges") else "Choose the best next decision for this stage of the simulated workflow.")
+            st.caption("The correct sequence, explanation and final algorithm remain hidden until you complete every step.")
+            with st.form(key=key+f"_form_{idx}"):
+                selected = st.radio("Select your decision", choices, index=None, key=key+f"_choice_{idx}")
+                reasoning = st.text_area(
+                    "Explain your reasoning in detail (required)",
+                    placeholder="Explain why this is the appropriate decision, what it is intended to achieve, and what could go wrong if it is omitted...",
+                    height=120,
+                    key=key+f"_reason_{idx}"
+                )
+                submitted = st.form_submit_button("Submit decision", type="primary", use_container_width=True)
+            if submitted:
+                if not selected:
+                    st.error("Please select a decision before continuing.")
+                elif len(reasoning.strip()) < 20:
+                    st.error("Please provide a more detailed rationale (at least 20 characters).")
                 else:
-                    st.session_state[key+"_index"] = idx+1
-                st.rerun()
+                    records[str(idx)] = {"selected": selected, "correct": selected == stage, "reasoning": reasoning.strip()}
+                    st.session_state[key+"_records"] = records
+                    if idx + 1 >= total:
+                        st.session_state[key+"_done"] = True
+                    else:
+                        st.session_state[key+"_index"] = idx + 1
+                    st.rerun()
+        st.caption("Your answer and explanation are recorded for the final review. You will not be shown the correct answer at this stage.")
+
     st.divider()
-    st.caption("Scoring: 10 points per correctly selected stage. Incorrect choices trigger immediate correction and explanation. Scores measure completion of this learning activity, not competency certification.")
+    st.caption("Learning assessment: one decision and one written rationale per step. The final review reveals the correct sequence, explanations, purpose and importance. This activity is formative and does not certify practical competency.")
 
 # -------------------- ASSESSMENT LAB --------------------
 elif page == "Assessment Lab":
@@ -1968,7 +2120,7 @@ elif page == "MICRO-SCOPE AI Assistant":
                                 {"role": "user", "content": question.strip()}
                             ],
                             temperature=0.3,
-                            max_completion_tokens=1200
+                            max_completion_tokens= 1200
                         )
                         answer = completion.choices[0].message.content or "The model returned no text."
                     except ImportError:
