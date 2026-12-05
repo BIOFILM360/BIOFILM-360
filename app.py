@@ -27,10 +27,10 @@ except Exception:
     CANVAS_AVAILABLE = False
 
 # ============================================================
-# MICROSCOPE360 | Integrated microbiology, research and AI platform
+# MICRO-SCOPE360 | Integrated microbiology, research and AI platform
 # ============================================================
 st.set_page_config(
-    page_title="MICROSCOPE360",
+    page_title="MICRO-SCOPE360",
     page_icon="🔬",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -93,7 +93,7 @@ def _table_exists(con, name):
 
 init_db()
 
-# Additive schema for MICROSCOPE360 learning, authentication and assessment.
+# Additive schema for MICRO-SCOPE360 learning, authentication and assessment.
 def init_platform_tables():
     with db() as con:
         con.executescript(""" CREATE TABLE IF NOT EXISTS platform_users ( username TEXT PRIMARY KEY COLLATE NOCASE, password_hash TEXT NOT NULL, salt TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')), display_name TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_questions ( id INTEGER PRIMARY KEY AUTOINCREMENT, qtype TEXT NOT NULL, category TEXT NOT NULL, prompt TEXT NOT NULL, options_json TEXT, correct_answer TEXT, explanation TEXT, points REAL NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_practicals ( id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, prompt TEXT NOT NULL, rubric_json TEXT, points REAL NOT NULL DEFAULT 10, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_attempts ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, exam_title TEXT NOT NULL, question_ids_json TEXT NOT NULL, practical_id INTEGER, answers_json TEXT, practical_answer TEXT, objective_score REAL DEFAULT 0, objective_max REAL DEFAULT 0, practical_score REAL, status TEXT DEFAULT 'submitted', started_at TEXT DEFAULT CURRENT_TIMESTAMP, submitted_at TEXT ); """)
@@ -258,11 +258,102 @@ def load_ai_model(task):
         return None, rec[0]
 
 
+def _lab_diagram(title, stage, step_no, total, accent="#168c8c"):
+    """Small original SVG teaching illustration; not a photograph or protocol image."""
+    safe_title = str(title).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    safe_stage = str(stage).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    width, height = 900, 230
+    if title.startswith("PCR"):
+        art = '<path d="M720 130 C760 75 800 185 840 130 M720 165 C760 110 800 220 840 165" fill="none" stroke="#168c8c" stroke-width="6"/><path d="M720 130 C760 185 800 75 840 130 M720 165 C760 220 800 110 840 165" fill="none" stroke="#7b68a6" stroke-width="6"/><g stroke="#8ca5a5" stroke-width="3">' + ''.join(f'<line x1="{x}" y1="{y}" x2="{x}" y2="{y+35}"/>' for x,y in [(730,116),(750,103),(770,108),(790,133),(810,145),(830,136)]) + '</g>'
+    elif title.startswith("Ouchterlony"):
+        art = '<circle cx="790" cy="158" r="62" fill="#fff" stroke="#8ca5a5" stroke-width="4"/><circle cx="790" cy="158" r="10" fill="#7b68a6"/><circle cx="790" cy="108" r="8" fill="#168c8c"/><circle cx="747" cy="183" r="8" fill="#168c8c"/><circle cx="833" cy="183" r="8" fill="#168c8c"/><path d="M790 118 Q790 135 790 148 M754 179 Q770 163 782 161 M826 179 Q810 163 798 161" stroke="#d19b48" stroke-width="4" fill="none"/>'
+    elif title.startswith("Gram"):
+        art = '<g fill="#7253a6"><rect x="710" y="120" width="65" height="22" rx="11" transform="rotate(-25 742 131)"/><rect x="740" y="170" width="60" height="22" rx="11" transform="rotate(18 770 181)"/></g><g fill="#df7890"><circle cx="820" cy="125" r="12"/><circle cx="844" cy="145" r="12"/><circle cx="815" cy="170" r="12"/><circle cx="840" cy="190" r="12"/></g>'
+    elif title.startswith("Antimicrobial"):
+        art = '<circle cx="790" cy="155" r="68" fill="#f7e6c9" stroke="#9a8260" stroke-width="4"/><circle cx="760" cy="135" r="28" fill="#fff" stroke="#d19b48" stroke-width="3"/><circle cx="760" cy="135" r="8" fill="#777"/><circle cx="825" cy="170" r="22" fill="#fff" stroke="#d19b48" stroke-width="3"/><circle cx="825" cy="170" r="7" fill="#777"/><circle cx="810" cy="110" r="7" fill="#777"/>'
+    elif title.startswith("Chicken-egg"):
+        art = '<ellipse cx="790" cy="155" rx="54" ry="70" fill="#fffdf2" stroke="#b9a77b" stroke-width="5"/><ellipse cx="790" cy="160" rx="24" ry="30" fill="#e7b94e" stroke="#c18d31" stroke-width="3"/><path d="M765 120 Q790 95 815 120" stroke="#d9c99e" stroke-width="3" fill="none"/>'
+    else:
+        art = '<rect x="705" y="105" width="165" height="105" rx="12" fill="#dce9ef" stroke="#8ca5a5" stroke-width="4"/><g>' + ''.join(f'<circle cx="{725+27*c}" cy="{125+27*r}" r="8" fill="{["#168c8c","#7b68a6","#d19b48"][((r*4+c)%3)]}"/>' for r in range(3) for c in range(5)) + '</g>'
+    nodes = []
+    for i in range(total):
+        x = 70 + i * (760 / max(total-1, 1))
+        fill = accent if i < step_no else "#d9e5e5"
+        nodes.append(f'<circle cx="{x:.1f}" cy="75" r="18" fill="{fill}"/><text x="{x:.1f}" y="81" text-anchor="middle" font-size="15" font-weight="700" fill="white">{i+1}</text>')
+        if i < total-1:
+            x2 = 70 + (i+1) * (760 / max(total-1, 1))
+            nodes.append(f'<line x1="{x+22:.1f}" y1="75" x2="{x2-22:.1f}" y2="75" stroke="#9eb5b5" stroke-width="5"/>')
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 {width} {height}"> <rect x="2" y="2" width="896" height="226" rx="22" fill="#f0f7f6" stroke="#d5e4e2" stroke-width="3"/> <text x="35" y="38" font-size="20" font-weight="700" fill="#17333a">{safe_title}</text> {''.join(nodes)} <rect x="35" y="120" width="620" height="78" rx="13" fill="white" stroke="#d5e4e2"/> <text x="55" y="151" font-size="15" fill="#607477">CURRENT CONCEPT</text> <text x="55" y="180" font-size="19" font-weight="700" fill="#17333a">{safe_stage}</text> {art} </svg>"""
+
+LABS = {
+ "PCR — DNA amplification": {
+  "intro":"Follow the logic of a conventional PCR workflow, from assay design to result interpretation. The simulator focuses on concepts, controls and troubleshooting rather than instrument-specific operating settings.",
+  "steps":[
+   ("Define the target and review assay design", "Identify the DNA region of interest and verify that the primer pair and assay are appropriate for the intended target.", ["Define the target and review assay design","Load the gel before preparing the assay","Interpret bands before amplification"]),
+   ("Prepare the conceptual reaction components", "A PCR reaction conceptually requires template DNA, forward and reverse primers, nucleotides, a thermostable DNA polymerase, buffer and appropriate controls.", ["Prepare the conceptual reaction components","Add antibody-coated wells","Apply a counterstain to a smear"]),
+   ("Include positive, negative and no-template controls", "Controls help distinguish successful target amplification from contamination, reagent failure or non-specific results.", ["Include positive, negative and no-template controls","Read the final gel immediately","Skip controls if the sample is known"]),
+   ("Run the thermal-cycle phases", "Denaturation separates DNA strands; annealing allows primers to bind; extension allows polymerase to synthesize complementary DNA. These phases repeat in cycles.", ["Run the thermal-cycle phases","Perform antibody washing","Measure an inhibition zone"]),
+   ("Review the amplification product", "The product may be assessed using an appropriate downstream detection method, such as gel electrophoresis, with controls considered alongside the sample.", ["Review the amplification product","Fix the bacterial smear","Read a precipitin spur"]),
+   ("Interpret the result with controls", "A target-consistent result is meaningful only when control outcomes and assay limitations are acceptable. A band alone is not definitive clinical identification.", ["Interpret the result with controls","Ignore the negative control","Report any band as a confirmed diagnosis"])
+  ]},
+ "Ouchterlony — double immunodiffusion": {
+  "intro":"Learn how soluble antigen and antibody diffuse through a gel and form visible precipitin lines where they meet at an appropriate equivalence relationship.",
+  "steps":[
+   ("Understand the gel and well layout", "A central well and surrounding wells are arranged so the antigen and antibody preparations can diffuse toward one another in the gel.", ["Understand the gel and well layout","Place antibiotic discs on agar","Prepare a stained bacterial smear"]),
+   ("Assign antigen and antibody preparations", "Identify which well contains the antibody preparation and which contain the antigen samples; keep the sample identities clear.", ["Assign antigen and antibody preparations","Add DNA primers to the wells","Apply a Gram counterstain"]),
+   ("Allow the reactants to diffuse", "Antigen and antibody molecules move through the gel. Where specific binding occurs in a zone of equivalence, an insoluble immune complex can form.", ["Allow the reactants to diffuse","Heat-separate DNA strands","Measure a bacterial inhibition zone"]),
+   ("Observe the precipitin-line pattern", "Look for the relationship between lines: smooth fusion, crossing lines, or a spur-like pattern.", ["Observe the precipitin-line pattern","Count PCR cycles","Assess colony growth on a plate"]),
+   ("Classify the pattern", "Identity: fused continuous line. Non-identity: crossing lines. Partial identity: fused line with a spur, reflecting shared and non-shared determinants.", ["Classify the pattern","Call every pattern identity","Assume no line proves antigen absence"]),
+   ("State limitations and controls", "A missing line can have several explanations, including concentration or technical factors. Interpret the pattern with known controls and assay context.", ["State limitations and controls","Conclude antigen is absent without review","Ignore sample concentration"])
+  ]},
+ "Gram staining": {
+  "intro":"Practise the sequence and understand why Gram-positive cells generally remain purple while Gram-negative cells become pink after counterstaining.",
+  "steps":[
+   ("Prepare a thin smear and allow it to dry", "A properly prepared, appropriately fixed smear supports clear microscopic interpretation. Excessively thick or damaged smears can distort results.", ["Prepare a thin smear and allow it to dry","Apply the counterstain first","Observe the wet culture directly"]),
+   ("Apply the primary stain: crystal violet", "Crystal violet initially stains bacterial cells purple, regardless of their Gram classification.", ["Apply the primary stain: crystal violet","Apply safranin","Use the decolorizer as the first stain"]),
+   ("Apply the mordant: iodine", "Iodine forms a crystal-violet–iodine complex that helps retain the primary stain, especially in Gram-positive cell walls.", ["Apply the mordant: iodine","Apply immersion oil","Add a fluorescent antibody"]),
+   ("Perform controlled decolorization", "The decolorization step differentiates the groups: Gram-negative cells lose the primary stain more readily; Gram-positive cells generally retain it.", ["Perform controlled decolorization","Repeat crystal violet indefinitely","Skip directly to microscopy"]),
+   ("Apply the counterstain: safranin", "Previously decolorized Gram-negative cells take up the counterstain and appear pink/red; Gram-positive cells remain predominantly purple.", ["Apply the counterstain: safranin","Apply iodine again as the final stain","Add an antigen-antibody conjugate"]),
+   ("Examine and report with quality checks", "Assess cell morphology, arrangement and staining quality. Over-decolorization, under-decolorization, culture age and smear thickness can affect interpretation.", ["Examine and report with quality checks","Report species identity from colour alone","Ignore smear quality"])
+  ]},
+ "Antimicrobial susceptibility — disk diffusion": {
+  "intro":"Explore the logic of antimicrobial susceptibility testing and interpretation. This is a simulated decision pathway; clinical interpretation must use the current validated standard and organism-specific breakpoints.",
+  "steps":[
+   ("Confirm organism identity and test suitability", "The organism and test method must be appropriate for the selected standardized susceptibility method.", ["Confirm organism identity and test suitability","Choose breakpoints before identifying the organism","Interpret a zone without knowing the organism"]),
+   ("Check method quality and control status", "Media, antimicrobial discs, inoculum quality and quality-control results influence reliability. Follow the current laboratory standard for all operational parameters.", ["Check method quality and control status","Ignore quality control","Use expired discs without documentation"]),
+   ("Review the simulated plate and disc layout", "The educational plate represents antimicrobial discs placed on an inoculated agar surface; the simulator does not provide live-culture handling instructions.", ["Review the simulated plate and disc layout","Add PCR primers to the plate","Read antibody precipitin lines"]),
+   ("Assess the inhibition zones", "The clear zone around a disc is measured according to the applicable standard; the zone diameter is not interpreted in isolation.", ["Assess the inhibition zones","Measure the colour of the disc","Count PCR amplicons"]),
+   ("Apply current organism-specific breakpoints", "Compare measurements with the current CLSI or EUCAST criteria applicable to the organism, drug and method; categories can include susceptible, increased exposure/intermediate, or resistant depending on the standard.", ["Apply current organism-specific breakpoints","Use one universal breakpoint for every organism","Guess susceptibility from the largest disc"]),
+   ("Validate and report the result", "Check quality-control acceptance, unusual phenotypes and method limitations before reporting. Susceptibility categories support, but do not replace, clinical judgement.", ["Validate and report the result","Report without checking controls","Assume in-vitro susceptibility guarantees cure"])
+  ]},
+ "Chicken-egg inoculation — conceptual model": {
+  "intro":"A biosafety-focused learning pathway covering the purpose of embryonated-egg systems, route selection as a concept, observation and interpretation. This is a non-operational simulation only: it intentionally omits inoculation technique, site coordinates, volumes, timing and incubation parameters.",
+  "steps":[
+   ("Define the learning objective and biological risk", "Establish why an embryonated-egg model is being discussed and whether the exercise is an approved, supervised teaching simulation.", ["Define the learning objective and biological risk","Begin manipulation before risk review","Assume all agents are harmless"]),
+   ("Review approvals, containment and trained supervision", "Any real work involving infectious material requires institutional approval, a risk assessment, appropriate containment and trained supervision. This simulator does not authorize practical work.", ["Review approvals, containment and trained supervision","Choose a route from convenience alone","Skip institutional biosafety review"]),
+   ("Compare route concepts at a high level", "Different routes are associated with different research questions and biological compartments. Select a route only within an approved protocol; no practical route instructions are provided here.", ["Compare route concepts at a high level","Use the same route for every research question","Choose a route without a defined endpoint"]),
+   ("Understand monitoring and humane endpoints", "The conceptual workflow includes predefined observation criteria, welfare considerations and stopping rules under institutional oversight.", ["Understand monitoring and humane endpoints","Observe without predefined endpoints","Ignore welfare considerations"]),
+   ("Interpret observations against controls", "Observations must be compared with appropriate controls and the study question; non-specific changes should not be treated as proof of a particular agent.", ["Interpret observations against controls","Assume any change confirms the target","Discard control observations"]),
+   ("Document outcomes and follow approved disposal", "Record the outcome and deviations. Any real biological materials must be handled and disposed of only under the institution's approved biosafety procedures.", ["Document outcomes and follow approved disposal","Dispose of materials as ordinary waste by default","Leave biological materials undocumented"])
+  ]},
+ "ELISA — enzyme-linked immunosorbent assay": {
+  "intro":"Follow the logic of an ELISA workflow: immobilization, specific binding, enzyme-linked detection, signal development and control-based interpretation.",
+  "steps":[
+   ("Select the ELISA format and assay question", "Clarify whether the assay is direct, indirect, sandwich or competitive, because the target and detection arrangement differ.", ["Select the ELISA format and assay question","Choose a Gram stain format","Start signal development before defining the target"]),
+   ("Immobilize the capture component or sample", "In a plate-based assay, the relevant antigen, antibody or capture reagent is associated with the well surface according to the chosen format.", ["Immobilize the capture component or sample","Add a PCR extension enzyme","Apply a bacterial counterstain"]),
+   ("Block unoccupied binding sites", "A blocking step reduces non-specific adsorption to the plate surface and helps improve assay specificity.", ["Block unoccupied binding sites","Skip directly to reading absorbance","Decolorize the plate"]),
+   ("Add the specific binding partner and wash", "The target-specific binding interaction occurs, followed by washing to remove unbound material. The exact order depends on the ELISA format.", ["Add the specific binding partner and wash","Measure inhibition zones","Allow antigens to diffuse through agar"]),
+   ("Add enzyme-linked detection and develop signal", "An enzyme label acts on its substrate to produce a measurable signal. Signal direction and strength depend on the assay design.", ["Add enzyme-linked detection and develop signal","Add safranin","Run thermal cycling"]),
+   ("Read against standards and controls", "Interpret the signal using the assay's calibration or cutoff, positive and negative controls, and validated acceptance criteria.", ["Read against standards and controls","Call every strong signal positive without controls","Ignore the assay cutoff"])
+  ]}
+}
+
+
 # -------------------- NAVIGATION --------------------
 logo_path = APP_DIR / "assets" / "microscope360_logo.jpg"
 if logo_path.exists():
     st.sidebar.image(str(logo_path), use_container_width=True)
-st.sidebar.title("🔬 MICROSCOPE360")
+st.sidebar.title("🔬 MICRO-SCOPE360")
 st.sidebar.caption("Integrated Microbiology · AI · Research · Learning")
 page = st.sidebar.radio("Navigate", [
     "Home", "Research Sample Identification", "Image Upload", "Image Library",
@@ -271,7 +362,7 @@ page = st.sidebar.radio("Navigate", [
     "AI Laboratory", "AI Predictions", "AI Segmentation",
     "Biofilm Transport Simulation", "AI Model Management",
     "Data Management", "AI Microbial Identification",
-    "Virtual Laboratory", "Assessment Lab", "MICROSCOPE AI Assistant",
+    "Virtual Laboratory", "Assessment Lab", "MICRO-SCOPE AI Assistant",
     "About the Project"
 ])
 st.sidebar.divider()
@@ -279,7 +370,7 @@ st.sidebar.caption("AI predictions are experimental and depend on labelled train
 
 # -------------------- HOME --------------------
 if page == "Home":
-    st.title("🔬 MICROSCOPE360")
+    st.title("🔬 MICRO-SCOPE360")
     if logo_path.exists():
         st.image(str(logo_path), use_container_width=True)
     st.subheader("Microbiology · AI Image Analysis · Virtual Laboratory · Assessment · Research")
@@ -1694,251 +1785,80 @@ elif page == "AI Microbial Identification":
 # -------------------- VIRTUAL LABORATORY --------------------
 elif page == "Virtual Laboratory":
     st.title("Virtual Laboratory")
-    st.write("Interactive, non-operational learning simulations for understanding laboratory principles and interpreting results.")
-    sim = st.selectbox("Choose a virtual lab", ["PCR — conceptual amplification", "Ouchterlony — immunodiffusion interpretation"])
-    if sim.startswith("PCR"):
-        st.subheader("PCR: conceptual cycle simulator")
-        st.write("Explore how repeated denaturation, primer binding and extension cycles produce amplification in an idealised model.")
-        cycles = st.slider("Number of idealised cycles", 1, 35, 10)
-        efficiency = st.slider("Illustrative per-cycle efficiency", 0.50, 1.00, 0.90, 0.05)
-        initial = st.number_input("Illustrative starting template units", min_value=1, max_value=1000000, value=10)
-        amount = float(initial)
-        history = [amount]
-        for _ in range(cycles):
-            amount *= (1.0 + efficiency)
-            history.append(amount)
-        st.metric("Idealised final template units", f"{amount:,.0f}")
-        st.line_chart(pd.DataFrame({"Cycle": range(cycles+1), "Relative template units": history}).set_index("Cycle"))
-        st.caption("Educational model only: ignores reagent depletion, non-specific amplification, plateau effects and real assay variability. It is not a laboratory protocol.")
-        st.markdown("**Concepts:** denaturation separates strands; annealing allows primers to bind; extension produces new DNA strands. Real results require controls and validated interpretation.")
+    st.write("A practical-skills learning environment with guided visual stages, decision checkpoints, instant correction and a scored completion report.")
+    st.info("These are educational simulations. Follow your institution's approved SOPs, biosafety rules and instructor supervision for any real laboratory work.")
+    lab_name = st.selectbox("Choose a simulation", list(LABS.keys()), key="virtual_lab_choice")
+    lab = LABS[lab_name]
+    st.markdown(f"### {lab_name}")
+    st.write(lab["intro"])
+    total = len(lab["steps"])
+    key = "vl_" + str(abs(hash(lab_name)))
+    if st.session_state.get(key + "_done"):
+        st.success(f"Simulation completed · Score: {st.session_state.get(key + '_score', 0)}/{total*10}")
+        pct = round(100*st.session_state.get(key + "_score",0)/(total*10))
+        st.metric("Performance", f"{pct}%")
+        if pct >= 90:
+            st.success("Excellent procedural understanding.")
+        elif pct >= 70:
+            st.info("Good progress. Review the steps where you lost marks.")
+        else:
+            st.warning("Review the explanations and repeat the simulation to improve your score.")
+        if st.button("Repeat simulation", key=key+"_repeat"):
+            for suffix in ("_done","_score","_index","_answers","_feedback"):
+                st.session_state.pop(key+suffix, None)
+            st.rerun()
     else:
-        st.subheader("Ouchterlony double immunodiffusion")
-        st.write("Select a conceptual precipitation pattern and interpret the relationship between antigen preparations.")
-        pattern = st.selectbox("Illustrative line pattern", ["Identity","Non-identity","Partial identity","No visible precipitin line"])
-        explanations = {
-            "Identity": "The precipitin lines fuse smoothly, supporting shared antigenic determinants in this teaching example.",
-            "Non-identity": "The lines cross, indicating distinct antigenic specificities in this teaching example.",
-            "Partial identity": "A spur indicates shared determinants plus at least one determinant present in only one antigen preparation.",
-            "No visible precipitin line": "No visible line may reflect absent recognition, unsuitable conditions, concentration effects or technical limitations; it is not proof that antigen is absent."
-        }
-        st.info(explanations[pattern])
-        st.markdown("**Interpretation reminder:** precipitation depends on antigen–antibody diffusion and equivalence. A diagram is a simplified teaching model, not an experimental instruction.")
+        idx = int(st.session_state.get(key+"_index", 0))
+        score = int(st.session_state.get(key+"_score", 0))
+        answers = st.session_state.get(key+"_answers", {})
+        st.progress(idx/total)
+        st.caption(f"Checkpoint {idx+1} of {total} · Current score: {score}/{total*10}")
+        stage, explanation, choices = lab["steps"][idx]
+        st.markdown(_lab_diagram(lab_name, stage, idx+1, total), unsafe_allow_html=True)
+        st.markdown(f"#### {('What is the first stage?' if idx == 0 else 'What is the next correct stage?')}")
+        st.write("Choose the best answer to continue the simulated workflow.")
+        checked_key = key+f"_checked_{idx}"
+        selected = st.radio("Your choice", choices, key=key+f"_choice_{idx}", index=None,
+                            disabled=st.session_state.get(checked_key, False))
+        if st.button("Check my step", type="primary", key=key+f"_check_{idx}",
+                      disabled=(not selected or st.session_state.get(checked_key, False))):
+            correct = selected == stage
+            answers[str(idx)] = {"selected":selected,"correct":correct}
+            st.session_state[key+"_answers"] = answers
+            if correct:
+                st.session_state[key+"_score"] = score + 10
+            st.session_state[checked_key] = True
+            st.rerun()
+        if st.session_state.get(checked_key):
+            result = answers.get(str(idx), {})
+            if result.get("correct"):
+                st.success("Correct · +10 points")
+            else:
+                st.error("Not quite · 0 points for this checkpoint")
+                st.markdown(f"**Correct stage:** {stage}")
+            st.info(explanation)
+            if st.button("Finish simulation" if idx == total-1 else "Continue to next step", key=key+f"_next_{idx}"):
+                st.session_state.pop(checked_key, None)
+                if idx == total-1:
+                    st.session_state[key+"_done"] = True
+                else:
+                    st.session_state[key+"_index"] = idx+1
+                st.rerun()
+    st.divider()
+    st.caption("Scoring: 10 points per correctly selected stage. Incorrect choices trigger immediate correction and explanation. Scores measure completion of this learning activity, not competency certification.")
 
 # -------------------- ASSESSMENT LAB --------------------
 elif page == "Assessment Lab":
-    st.title("Assessment Lab · Syllabus-Based Midterms")
-    st.write("Two teacher-managed examination modules, organised by the official weekly syllabus and delivered through numbered two-question tickets.")
-    st.warning("Pilot assessment system: run a teacher-only test before the official examination. Written ticket answers are submitted for teacher marking; this version does not automatically grade open-response answers.")
-    if "assessment_user" not in st.session_state:
-        st.session_state["assessment_user"] = None
-    if st.session_state["assessment_user"] is None:
-        st.subheader("Sign in")
-        with st.form("assessment_login_form"):
-            u = st.text_input("Username")
-            pword = st.text_input("Password", type="password")
-            go = st.form_submit_button("Sign in")
-        if go:
-            logged = _teacher_login(u,pword)
-            if logged:
-                st.session_state["assessment_user"] = dict(logged)
-                st.rerun()
-            st.error("Login failed. Check credentials or ask the teacher to create your account.")
-        st.caption("Teacher bootstrap credentials are configured in Streamlit Cloud → App settings → Secrets. Student accounts are created by the teacher after login.")
-    else:
-        user = st.session_state["assessment_user"]
-        st.write(f"Signed in as **{user.get('display_name') or user['username']}** · role: {user['role']}")
-        if st.button("Sign out"):
-            st.session_state["assessment_user"] = None
-            st.rerun()
+    st.title("Assessment Portal")
+    st.write("The examination system is hosted separately to keep research and assessment workflows independent.")
+    st.markdown("### MICROSCOPE360 Examinations")
+    st.write("Open the dedicated portal to sign in, take assessments, manage student accounts or review submissions according to your role.")
+    st.link_button("Open MICROSCOPE360 Examination Portal", "https://microscope360-exams.streamlit.app/", type="primary", use_container_width=True)
+    st.caption("You will be redirected to the separate examination application. Your research workspace and its database remain separate.")
 
-        module_info = {
-            1: ("Midterm 1 · Module 1", "Serials 1–6; examination in serial 7", "Fundamentals of Modern Medical Microbiology and Digital Technologies"),
-            2: ("Midterm 2 · Syllabus block 2", "Serials 8–17; examination in serial 18", "Medical Mycology, Parasitology, Virology, Clinical Microbiology, Infectious Process and Immunity")
-        }
-        if user["role"] == "teacher":
-            tabs = st.tabs(["Module 1 · Midterm 1", "Module 2 · Midterm 2", "Student accounts", "Submissions & marking"])
-            for tab_index, module_no in enumerate((1,2)):
-                with tabs[tab_index]:
-                    label, span, subtitle = module_info[module_no]
-                    st.subheader(label)
-                    st.caption(f"{span} · {subtitle}")
-                    weeks = [w for w in SYLLABUS_WEEKS if w[0] == module_no]
-                    for _, serial_no, title, description, concepts in weeks:
-                        code = f"M{module_no}-W{serial_no}"
-                        qs = rows("SELECT id,prompt,points,active FROM exam_questions WHERE category=? ORDER BY id", (code,))
-                        active_count = sum(int(q["active"]) for q in qs)
-                        with st.expander(f"Serial {serial_no} · {title} · {active_count}/30 active questions"):
-                            st.write(description)
-                            st.caption("Question bank target: 30 written questions for this teaching week.")
-                            if qs:
-                                st.dataframe(pd.DataFrame([{"ID":q["id"],"Question":q["prompt"],"Points":q["points"],"Active":bool(q["active"])} for q in qs]), use_container_width=True, hide_index=True)
-                            with st.form(f"add_week_question_{code}", clear_on_submit=True):
-                                new_prompt = st.text_area("Add a question for this week", key=f"prompt_{code}")
-                                new_points = st.number_input("Maximum marks", min_value=1.0, max_value=20.0, value=5.0, key=f"points_{code}")
-                                add = st.form_submit_button("Add question")
-                            if add:
-                                if new_prompt.strip():
-                                    execute("INSERT INTO exam_questions(qtype,category,prompt,explanation,points,active) VALUES(?,?,?,?,?,1)", ("short_answer",code,new_prompt.strip(),"Teacher-marked written response.",float(new_points)))
-                                    st.success("Question added to this week.")
-                                    st.rerun()
-                                else:
-                                    st.error("Enter the question text.")
-                            if qs:
-                                edit_id = st.selectbox("Select a question to edit", [int(q["id"]) for q in qs], key=f"edit_select_{code}")
-                                current_q = next((q for q in qs if int(q["id"]) == int(edit_id)), qs[0])
-                                with st.form(f"edit_week_question_{code}"):
-                                    revised_prompt = st.text_area("Edit question text", value=current_q["prompt"])
-                                    revised_points = st.number_input("Edit maximum marks", min_value=1.0, max_value=20.0, value=float(current_q["points"]), key=f"edit_points_{code}")
-                                    revised_active = st.checkbox("Question active", value=bool(current_q["active"]))
-                                    save_edit = st.form_submit_button("Save question changes")
-                                if save_edit:
-                                    execute("UPDATE exam_questions SET prompt=?,points=?,active=? WHERE id=? AND category=?", (revised_prompt.strip(),float(revised_points),int(revised_active),int(edit_id),code))
-                                    st.success("Question updated.")
-                                    st.rerun()
-                                if st.button("Deactivate selected question", key=f"deactivate_btn_{code}") and edit_id:
-                                    execute("UPDATE exam_questions SET active=0 WHERE id=? AND category=?", (int(edit_id),code))
-                                    st.success("Question deactivated; it will no longer appear in new tickets.")
-                                    st.rerun()
-                                export_df = pd.DataFrame([{"Serial":serial_no,"Topic":title,"Question ID":q["id"],"Question":q["prompt"],"Points":q["points"],"Active":bool(q["active"])} for q in qs])
-                                st.download_button("Download this week's question bank (CSV)", export_df.to_csv(index=False).encode("utf-8-sig"), file_name=f"MICROSCOPE360_M{module_no}_Week{serial_no}_QuestionBank.csv", mime="text/csv", key=f"export_{code}")
-                    st.divider()
-                    setting = rows("SELECT * FROM midterm_settings WHERE module_no=?", (module_no,))[0]
-                    st.subheader("Examination release settings")
-                    st.write("Numbered tickets displayed to students: 30. Each ticket contains two different questions randomly selected from this module's active weekly banks.")
-                    ticket_count = st.number_input("Number of ticket numbers", min_value=1, max_value=60, value=int(setting["ticket_count"]), key=f"ticket_count_{module_no}")
-                    currently_open = bool(setting["is_open"])
-                    st.write("Student access:", "OPEN" if currently_open else "CLOSED")
-                    col_a,col_b = st.columns(2)
-                    with col_a:
-                        if st.button("Open this midterm", key=f"open_mid_{module_no}", type="primary"):
-                            execute("UPDATE midterm_settings SET is_open=1,ticket_count=? WHERE module_no=?", (int(ticket_count),module_no))
-                            st.success("Midterm opened for students.")
-                            st.rerun()
-                    with col_b:
-                        if st.button("Close this midterm", key=f"close_mid_{module_no}"):
-                            execute("UPDATE midterm_settings SET is_open=0,ticket_count=? WHERE module_no=?", (int(ticket_count),module_no))
-                            st.success("Midterm closed.")
-                            st.rerun()
-                    all_active = rows("SELECT COUNT(*) AS n FROM exam_questions q JOIN syllabus_topics t ON q.category=t.topic_code WHERE t.module_no=? AND q.active=1", (module_no,))[0]["n"]
-                    expected = 180 if module_no == 1 else 300
-                    st.metric("Active questions in this module", f"{all_active} / {expected}")
-                    if all_active < 60:
-                        st.error("There must be at least 60 active questions to generate 30 tickets with two different questions each.")
-            with tabs[2]:
-                st.subheader("Create student account")
-                with st.form("create_student_form", clear_on_submit=True):
-                    nu = st.text_input("New student username")
-                    nd = st.text_input("Student display name")
-                    npw = st.text_input("Temporary password", type="password")
-                    create = st.form_submit_button("Create student")
-                if create:
-                    if len(nu.strip()) < 3 or len(npw) < 10:
-                        st.error("Use a username of at least 3 characters and a temporary password of at least 10 characters.")
-                    else:
-                        try:
-                            _create_user(nu,npw,"student",nd)
-                            st.success("Student account created. Share credentials privately.")
-                        except sqlite3.IntegrityError:
-                            st.error("That username already exists.")
-                students = rows("SELECT username,display_name,active,created_at FROM platform_users WHERE role='student' ORDER BY username")
-                if students:
-                    st.dataframe(pd.DataFrame(students),use_container_width=True,hide_index=True)
-            with tabs[3]:
-                st.subheader("Midterm ticket submissions")
-                submissions = rows("SELECT id,username,module_no,ticket_no,status,created_at FROM midterm_ticket_attempts ORDER BY id DESC")
-                if submissions:
-                    st.dataframe(pd.DataFrame(submissions),use_container_width=True,hide_index=True)
-                    sid = st.selectbox("Select submission", [int(x["id"]) for x in submissions])
-                    selected = rows("SELECT * FROM midterm_ticket_attempts WHERE id=?", (sid,))[0]
-                    st.write(f"Student: **{selected['username']}** · Module {selected['module_no']} · Ticket {selected['ticket_no']}")
-                    ids = json.loads(selected["question_ids_json"])
-                    answers = json.loads(selected["answers_json"] or "{}")
-                    for qid in ids:
-                        qrow = rows("SELECT prompt,points,category FROM exam_questions WHERE id=?", (qid,))
-                        if qrow:
-                            st.markdown(f"**Question:** {qrow[0]['prompt']}")
-                            st.caption(f"Student response: {answers.get(str(qid),'No response')}")
-                    marks = st.number_input("Total mark for this ticket", min_value=0.0, max_value=100.0, value=0.0, key=f"mark_{sid}")
-                    if st.button("Save teacher mark", key=f"save_mark_{sid}"):
-                        execute("UPDATE midterm_ticket_attempts SET status=? WHERE id=?", (f"marked:{marks:g}",sid))
-                        st.success("Teacher mark saved.")
-                else:
-                    st.info("No ticket submissions yet.")
-        else:
-            st.subheader("Student midterm examination")
-            st.info("Choose the midterm that your teacher has opened. You may select one ticket number for each midterm.")
-            selected_module = st.radio("Choose examination", [1,2], format_func=lambda x: module_info[x][0], horizontal=True)
-            label, span, subtitle = module_info[selected_module]
-            setting = rows("SELECT * FROM midterm_settings WHERE module_no=?", (selected_module,))[0]
-            previous = rows("SELECT * FROM midterm_ticket_attempts WHERE username=? AND module_no=?", (user["username"],selected_module))
-            if previous:
-                st.success(f"You have already submitted Module {selected_module}, ticket {previous[0]['ticket_no']}. A second ticket cannot be selected for the same midterm.")
-                st.write("Submission status:", previous[0]["status"])
-            elif not setting["is_open"]:
-                st.warning("This midterm is not open yet. Please wait for your teacher to release it.")
-            else:
-                active_questions = rows("SELECT q.* FROM exam_questions q JOIN syllabus_topics t ON q.category=t.topic_code WHERE t.module_no=? AND q.active=1 ORDER BY q.id", (selected_module,))
-                if len(active_questions) < 60:
-                    st.error(f"The teacher's question bank currently has {len(active_questions)} active questions. At least 60 are required for 30 two-question tickets.")
-                else:
-                    state_key = f"midterm_tickets_module_{selected_module}"
-                    saved_set = rows("SELECT tickets_json FROM midterm_ticket_sets WHERE username=? AND module_no=?", (user["username"],selected_module))
-                    if saved_set:
-                        saved_ids = json.loads(saved_set[0]["tickets_json"])
-                        lookup = {int(q["id"]):q for q in active_questions}
-                        st.session_state[state_key] = {int(number):[lookup[int(qid)] for qid in pair if int(qid) in lookup] for number,pair in saved_ids.items()}
-                    elif state_key not in st.session_state:
-                        pool = active_questions.copy()
-                        random.shuffle(pool)
-                        ticket_count = int(setting["ticket_count"])
-                        needed = ticket_count * 2
-                        if len(pool) >= needed:
-                            chosen = pool[:needed]
-                            ticket_map = {n+1:[chosen[2*n],chosen[2*n+1]] for n in range(ticket_count)}
-                            st.session_state[state_key] = ticket_map
-                            ticket_ids = {str(number):[int(q["id"]) for q in pair] for number,pair in ticket_map.items()}
-                            execute("INSERT OR IGNORE INTO midterm_ticket_sets(username,module_no,tickets_json) VALUES(?,?,?)", (user["username"],selected_module,json.dumps(ticket_ids)))
-                        else:
-                            st.error("Not enough questions to prepare all tickets.")
-                    tickets = st.session_state.get(state_key,{})
-                    st.markdown("### Select your ticket number")
-                    st.caption("Each number opens one ticket containing two written questions. Your ticket is final once submitted.")
-                    cols = st.columns(6)
-                    for number in sorted(tickets):
-                        with cols[(number-1)%6]:
-                            if st.button(str(number), key=f"ticket_{selected_module}_{number}", use_container_width=True):
-                                st.session_state[f"chosen_ticket_{selected_module}"] = number
-                    ticket_no = st.session_state.get(f"chosen_ticket_{selected_module}")
-                    if ticket_no and ticket_no in tickets:
-                        st.divider()
-                        st.subheader(f"{label} · Ticket {ticket_no}")
-                        ticket_questions = tickets[ticket_no]
-                        with st.form(f"ticket_answer_form_{selected_module}_{ticket_no}"):
-                            response_map = {}
-                            for idx,q in enumerate(ticket_questions, start=1):
-                                st.markdown(f"#### Question {idx}")
-                                st.write(q["prompt"])
-                                response_map[str(q["id"])] = st.text_area("Your answer", key=f"answer_{selected_module}_{ticket_no}_{q['id']}", height=150)
-                            confirm = st.checkbox("I confirm that these are my final answers and I am submitting my selected ticket.")
-                            submit_ticket = st.form_submit_button("Submit ticket")
-                        if submit_ticket:
-                            if not confirm:
-                                st.error("Please confirm before submitting.")
-                            elif any(not value.strip() for value in response_map.values()):
-                                st.error("Please answer both questions before submitting.")
-                            else:
-                                try:
-                                    execute("INSERT INTO midterm_ticket_attempts(username,module_no,ticket_no,question_ids_json,answers_json,status) VALUES(?,?,?,?,?,?)", (user["username"],selected_module,int(ticket_no),json.dumps([q["id"] for q in ticket_questions]),json.dumps(response_map),"submitted"))
-                                    st.session_state.pop(state_key,None)
-                                    st.session_state.pop(f"chosen_ticket_{selected_module}",None)
-                                    st.success("Your ticket has been submitted successfully.")
-                                    st.rerun()
-                                except sqlite3.IntegrityError:
-                                    st.error("A ticket has already been submitted for this midterm.")
-
-# -------------------- MICROSCOPE AI ASSISTANT --------------------
-elif page == "MICROSCOPE AI Assistant":
-    st.title("MICROSCOPE AI Assistant")
+# -------------------- MICRO-SCOPE AI ASSISTANT --------------------
+elif page == "MICRO-SCOPE AI Assistant":
+    st.title("MICRO-SCOPE AI Assistant")
     st.write("AI-powered study and research assistant with Gemini and Groq options. The platform's measurements remain calculated by the app; AI providers can help explain and organise results.")
     st.warning("Do not submit identifiable patient information, confidential student records, unpublished sensitive research data or API keys. Check each provider's current data terms before sending research images or data.")
 
@@ -1983,9 +1903,9 @@ elif page == "MICROSCOPE AI Assistant":
             key="micro_scope_ai_image"
         )
 
-        if st.button("Ask MICROSCOPE AI", type="primary", disabled=not question.strip()):
+        if st.button("Ask MICRO-SCOPE AI", type="primary", disabled=not question.strip()):
             prompt = (
-                "You are the educational assistant inside MICROSCOPE360. Be scientifically cautious. "
+                "You are the educational assistant inside MICRO-SCOPE360. Be scientifically cautious. "
                 "Do not diagnose or identify organisms from morphology alone. Do not infer cell viability "
                 "from Crystal Violet staining. Distinguish measured values from hypotheses. "
                 "For lab simulations, keep explanations conceptual and non-operational. User question: " + question.strip()
@@ -2021,8 +1941,7 @@ elif page == "MICROSCOPE AI Assistant":
                         errors.append("Gemini SDK is not installed. Check google-genai in requirements.txt and redeploy.")
                     except Exception as exc:
                         # Keep credentials and full provider diagnostics out of the public app UI.
-                        safe_error = str(exc).replace(gemini_api_key, "[REDACTED]") if gemini_api_key else str(exc)
-                        errors.append(f"Gemini was unavailable ({type(exc).__name__}): {safe_error[:500]}")
+                        errors.append(f"Gemini was unavailable ({type(exc).__name__}).")
 
             if answer is None and use_groq:
                 if uploaded is not None:
@@ -2035,12 +1954,12 @@ elif page == "MICROSCOPE AI Assistant":
                         from groq import Groq
                         groq_client = Groq(api_key=groq_api_key)
                         completion = groq_client.chat.completions.create(
-                            model="openai/gpt-oss-120b",
+                            model="llama-3.3-70b-versatile",
                             messages=[
                                 {
                                     "role": "system",
                                     "content": (
-                                        "You are the educational assistant inside MICROSCOPE360. Be scientifically cautious. "
+                                        "You are the educational assistant inside MICRO-SCOPE360. Be scientifically cautious. "
                                         "Do not diagnose or identify organisms from morphology alone. Do not infer cell viability "
                                         "from Crystal Violet staining. Distinguish measured values from hypotheses. "
                                         "For lab simulations, keep explanations conceptual and non-operational."
@@ -2055,8 +1974,7 @@ elif page == "MICROSCOPE AI Assistant":
                     except ImportError:
                         errors.append("Groq SDK is not installed. Check groq in requirements.txt and redeploy.")
                     except Exception as exc:
-                        safe_error = str(exc).replace(groq_api_key, "[REDACTED]") if groq_api_key else str(exc)
-                        errors.append(f"Groq was unavailable ({type(exc).__name__}): {safe_error[:500]}")
+                        errors.append(f"Groq was unavailable ({type(exc).__name__}).")
 
             if answer is not None:
                 if len(tried) > 1 or (tried and tried[-1] == "Groq" and provider_choice.startswith("Automatic")):
@@ -2072,10 +1990,10 @@ elif page == "MICROSCOPE AI Assistant":
 
 # -------------------- ABOUT --------------------
 elif page == "About the Project":
-    st.title("About MICROSCOPE360")
-    st.write("MICROSCOPE360 is an integrated microbiology platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
+    st.title("About MICRO-SCOPE360")
+    st.write("MICRO-SCOPE360 is an integrated microbiology platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
     st.subheader("Measurement interpretation")
     st.markdown(""" - Crystal Violet stained-area percentage is a threshold-based image metric. - Crystal Violet staining does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a known scale is supplied. - Area conversion assumes square pixels and a valid image calibration. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. """)
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
-    st.caption("MICROSCOPE360 · Integrated microbiology, research, AI and learning platform")
+    st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
