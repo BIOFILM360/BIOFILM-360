@@ -2021,7 +2021,8 @@ elif page == "MICROSCOPE AI Assistant":
                         errors.append("Gemini SDK is not installed. Check google-genai in requirements.txt and redeploy.")
                     except Exception as exc:
                         # Keep credentials and full provider diagnostics out of the public app UI.
-                        errors.append(f"Gemini was unavailable ({type(exc).__name__}).")
+                        safe_error = str(exc).replace(gemini_api_key, "[REDACTED]") if gemini_api_key else str(exc)
+                        errors.append(f"Gemini was unavailable ({type(exc).__name__}): {safe_error[:500]}")
 
             if answer is None and use_groq:
                 if uploaded is not None:
@@ -2034,7 +2035,7 @@ elif page == "MICROSCOPE AI Assistant":
                         from groq import Groq
                         groq_client = Groq(api_key=groq_api_key)
                         completion = groq_client.chat.completions.create(
-                            model="llama-3.3-70b-versatile",
+                            model="openai/gpt-oss-120b",
                             messages=[
                                 {
                                     "role": "system",
@@ -2054,7 +2055,8 @@ elif page == "MICROSCOPE AI Assistant":
                     except ImportError:
                         errors.append("Groq SDK is not installed. Check groq in requirements.txt and redeploy.")
                     except Exception as exc:
-                        errors.append(f"Groq was unavailable ({type(exc).__name__}).")
+                        safe_error = str(exc).replace(groq_api_key, "[REDACTED]") if groq_api_key else str(exc)
+                        errors.append(f"Groq was unavailable ({type(exc).__name__}): {safe_error[:500]}")
 
             if answer is not None:
                 if len(tried) > 1 or (tried and tried[-1] == "Groq" and provider_choice.startswith("Automatic")):
@@ -2077,4 +2079,3 @@ elif page == "About the Project":
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICROSCOPE360 · Integrated microbiology, research, AI and learning platform")
-    
