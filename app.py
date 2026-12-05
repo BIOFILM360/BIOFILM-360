@@ -57,37 +57,6 @@ ORGANISMS = [
 GROUPS = ["Untreated control", "Probiotic", "Antibiotic", "Other"]
 IMAGE_TYPES = ["Crystal Violet", "Bacterial microscopy", "Fungal microscopy", "Other"]
 
-
-# Curated educational morphology reference. These are descriptive reference
-# patterns, not a validated species-identification model.
-ORGANISM_REFERENCE_SEED = [
-    {"name":"Staphylococcus aureus","group":"Bacterium","morphology":"Spherical cocci","arrangement":"Irregular grape-like clusters; may occur singly or in pairs","gram":"Gram-positive","staining":"Gram stain: purple cocci. Other stains may show cells but are less specific.","notes":"Look for round cells in irregular clusters. Record whether clusters are prominent, sparse, or mixed with single cocci. A Gram-positive clustered-coccus appearance is compatible but not specific.","limits":"Other staphylococci and some other Gram-positive cocci can look similar; morphology cannot confirm S. aureus."},
-    {"name":"Escherichia coli","group":"Bacterium","morphology":"Short straight rods (bacilli)","arrangement":"Usually single cells; sometimes pairs","gram":"Gram-negative","staining":"Gram stain: pink/red short rods","notes":"Describe short, fairly uniform rods and whether they are randomly distributed or in pairs. Note background material and whether the image is in focus.","limits":"Many Gram-negative bacilli share this appearance; species confirmation requires an appropriate validated test."},
-    {"name":"Candida albicans","group":"Fungus","morphology":"Oval budding yeast; pseudohyphae and true hyphae may be present","arrangement":"Budding cells, chains of elongated cells, pseudohyphae or hyphae","gram":"Often Gram-positive appearing, but Gram reaction is not a definitive identification method","staining":"Gram stain may show purple oval yeast; lactophenol cotton blue or fungal stains can show hyphal structures; PAS/GMS are used in tissue contexts.","notes":"Record budding forms, pseudohyphae, true hyphae, and whether forms occur together. Distinguish elongated pseudohyphal cells from branching hyphae where image quality permits.","limits":"Other yeasts and fungi can overlap morphologically; confirm with validated fungal identification."},
-    {"name":"Pseudomonas aeruginosa","group":"Bacterium","morphology":"Slender straight rods","arrangement":"Usually single rods; occasional pairs","gram":"Gram-negative","staining":"Gram stain: pink slender rods","notes":"Describe slender rod shape, distribution, and any variation in length. Pigment production is not reliably assessed from a microscope image alone.","limits":"Cannot be distinguished reliably from other Gram-negative rods by routine morphology alone."},
-    {"name":"Bacillus subtilis","group":"Bacterium","morphology":"Large rod-shaped cells; endospores may be visible with suitable preparation","arrangement":"Single rods, pairs or chains","gram":"Usually Gram-positive; older cultures may appear Gram-variable","staining":"Gram stain: purple rods; endospore stain can demonstrate spores when performed by a qualified laboratory.","notes":"Record rod length, chain formation, and any clearly visible unstained/refractile spore-like areas. Do not label a structure as a spore unless the stain and image support it.","limits":"Other Bacillus species have similar morphology; species-level identification is not possible from shape alone."},
-    {"name":"Streptococcus pyogenes","group":"Bacterium","morphology":"Spherical to ovoid cocci","arrangement":"Pairs and chains of variable length","gram":"Gram-positive","staining":"Gram stain: purple cocci, often in chains","notes":"Look for small cocci arranged in chains or pairs. Record chain length and whether chains are clear or obscured by smear thickness.","limits":"Other streptococci can appear similar; morphology does not establish group or species."},
-    {"name":"Enterococcus faecalis","group":"Bacterium","morphology":"Ovoid cocci","arrangement":"Pairs and short chains; sometimes single cells","gram":"Gram-positive","staining":"Gram stain: purple ovoid cocci","notes":"Describe paired cocci and short chains, noting that arrangement can vary with specimen and preparation.","limits":"Can resemble other Gram-positive cocci; confirmation requires validated laboratory identification."},
-    {"name":"Klebsiella pneumoniae","group":"Bacterium","morphology":"Short, plump rods (often described as encapsulated bacilli)","arrangement":"Usually single rods or pairs","gram":"Gram-negative","staining":"Gram stain: pink plump rods; capsule may require a suitable capsule method to demonstrate","notes":"Record the short, broad rod appearance. A clear halo should only be described as a possible capsule effect when the preparation supports it.","limits":"Overlaps with other Enterobacterales; capsule appearance is not species-specific."},
-    {"name":"Streptococcus pneumoniae","group":"Bacterium","morphology":"Lancet-shaped diplococci","arrangement":"Predominantly pairs; short chains may occur","gram":"Gram-positive","staining":"Gram stain: purple, often lancet-shaped diplococci","notes":"Look for paired cocci with tapered/lance-like ends. Record whether pairs are distinct and whether surrounding material obscures the outline.","limits":"Other organisms and artifacts can mimic paired cocci; confirm with validated methods."},
-    {"name":"Bacillus anthracis","group":"Bacterium","morphology":"Large square-ended rods","arrangement":"Long chains, sometimes described as bamboo-like","gram":"Gram-positive","staining":"Gram stain: purple large rods; capsule demonstration is a specialised diagnostic procedure","notes":"For educational image description only, note large square-ended rods and chain-like arrangement if clearly visible. Do not infer identity from this appearance.","limits":"Potentially high-consequence pathogen. This reference is not an identification or handling guide; suspected material requires institutional biosafety and reference-laboratory procedures."},
-    {"name":"Corynebacterium spp.","group":"Bacterium","morphology":"Pleomorphic, club-shaped rods","arrangement":"Palisades, V-shapes, L-shapes or angular groupings","gram":"Gram-positive","staining":"Gram stain: purple pleomorphic rods; special stains may highlight metachromatic granules in selected species","notes":"Describe club-shaped ends, pleomorphism, and angular/palisade arrangements. Record whether granules are truly visible or merely stain precipitate.","limits":"Genus-level morphology is broad and not diagnostic of a particular Corynebacterium species."},
-    {"name":"Mycobacterium tuberculosis","group":"Bacterium","morphology":"Slender, sometimes slightly curved acid-fast rods","arrangement":"Single rods or small groups; may appear beaded","gram":"Not reliably classified by routine Gram stain; acid-fast positive","staining":"Ziehl–Neelsen/Kinyoun: red-fuchsia acid-fast bacilli against a contrasting background; auramine fluorescence methods are also used.","notes":"Record whether slender beaded acid-fast rods are visible and whether the stain/background is adequate. State the stain used; do not treat a negative low-quality field as exclusion.","limits":"Acid-fast appearance is not species-specific. Suspected TB requires approved diagnostic pathways and biosafety controls; image morphology alone cannot confirm M. tuberculosis."},
-    {"name":"Neisseria gonorrhoeae","group":"Bacterium","morphology":"Kidney/coffee-bean-shaped diplococci","arrangement":"Pairs, often with adjacent/within polymorphonuclear leukocytes in suitable clinical smears","gram":"Gram-negative","staining":"Gram stain: pink/red diplococci; clinical interpretation depends strongly on specimen type and context.","notes":"Describe paired kidney-shaped cocci and whether they appear intracellular or extracellular only when host cells are clearly identifiable.","limits":"Morphology is not sufficiently specific in many specimen types; do not infer diagnosis from an isolated image."},
-    {"name":"Neisseria meningitidis","group":"Bacterium","morphology":"Kidney/coffee-bean-shaped diplococci","arrangement":"Pairs; may be seen within or outside leukocytes in clinical material","gram":"Gram-negative","staining":"Gram stain: pink/red diplococci","notes":"Record paired diplococcal forms, background cells, and specimen/image context. Distinguish observed features from interpretation.","limits":"Cannot be distinguished from other Neisseria by routine morphology alone; urgent clinical diagnosis requires validated testing."},
-    {"name":"Shigella spp.","group":"Bacterium","morphology":"Short straight rods","arrangement":"Usually single rods","gram":"Gram-negative","staining":"Gram stain: pink short rods","notes":"Describe short rods and their distribution. No unique species-level microscopic feature should be claimed.","limits":"Overlaps morphologically with E. coli and other enteric bacteria; species identification requires validated methods."},
-    {"name":"Salmonella spp.","group":"Bacterium","morphology":"Straight rods","arrangement":"Usually single rods, sometimes pairs","gram":"Gram-negative","staining":"Gram stain: pink rods","notes":"Record rod shape and uniformity. Motility or flagella should not be inferred from a routine stained static image.","limits":"Microscopy cannot reliably distinguish Salmonella from other enteric Gram-negative rods."},
-    {"name":"Vibrio spp.","group":"Bacterium","morphology":"Curved or comma-shaped rods; some may appear S-shaped","arrangement":"Single curved rods or pairs forming S-like appearances","gram":"Gram-negative","staining":"Gram stain: pink curved rods","notes":"Look for curved/comma-like outlines and record whether curvature is consistent across multiple well-focused cells.","limits":"Curved rods are not unique to Vibrio; species identification needs validated testing."},
-    {"name":"Helicobacter pylori","group":"Bacterium","morphology":"Curved, spiral or gull-wing-shaped rods","arrangement":"Single cells or pairs; variable curved groupings","gram":"Gram-negative","staining":"Gram stain may show faint pink curved rods; special stains or immunohistochemistry may be used in tissue sections.","notes":"Describe curved/gull-wing forms and image quality. In tissue, note whether organisms are associated with the gastric mucosal surface only if that context is known.","limits":"Can be difficult to visualise and overlaps with other curved bacteria; image morphology alone is not confirmatory."},
-    {"name":"Brucella spp.","group":"Bacterium","morphology":"Very small coccobacilli","arrangement":"Usually single or paired cells; may be difficult to resolve","gram":"Gram-negative","staining":"Gram stain: faint pink small coccobacilli; visibility depends on specimen and preparation.","notes":"Describe very small coccobacillary forms only when resolution is adequate. Note that apparent tiny dots may be stain precipitate or image noise.","limits":"Potentially high-consequence laboratory pathogen. This is descriptive educational information only; do not identify suspected material by image or attempt culture/handling outside approved facilities."},
-    {"name":"Yersinia spp.","group":"Bacterium","morphology":"Short rods or coccobacilli; pleomorphic appearance possible","arrangement":"Usually single cells or pairs","gram":"Gram-negative","staining":"Gram stain: pink short rods/coccobacilli; bipolar staining may be described with suitable methods in some species.","notes":"Describe short coccobacillary forms and whether bipolar staining is genuinely visible with the stain used. Avoid over-interpreting uneven stain uptake.","limits":"Appearance varies by species and preparation; bipolar staining is not uniquely diagnostic."},
-    {"name":"Bordetella spp.","group":"Bacterium","morphology":"Small coccobacilli","arrangement":"Usually single cells","gram":"Gram-negative","staining":"Gram stain: faint pink small coccobacilli; may be difficult to see clearly.","notes":"Record small coccobacillary forms and whether the image resolution and stain contrast are sufficient for confident shape description.","limits":"Several small Gram-negative bacteria look similar; species confirmation requires validated methods."},
-    {"name":"Clostridium spp.","group":"Bacterium","morphology":"Large or variable rod-shaped cells; endospores may occur depending on species and conditions","arrangement":"Single rods, pairs or chains","gram":"Usually Gram-positive; some species/cultures may appear Gram-variable","staining":"Gram stain: often purple rods; endospore stains may demonstrate spores in appropriate prepared material.","notes":"Describe rod dimensions, chains, and any clearly demonstrated spores. Do not infer oxygen requirements, toxin production, or species from morphology.","limits":"The genus is diverse; morphology alone cannot identify species or toxin status."},
-    {"name":"Chlamydia spp.","group":"Bacterium","morphology":"Obligate intracellular forms; elementary and reticulate bodies are small and not reliably characterised by routine light microscopy","arrangement":"Intracellular inclusions within host cells in suitable preparations; not a typical free-cell arrangement","gram":"Not reliably assessed by routine Gram stain","staining":"Giemsa or specialised cytological stains may demonstrate inclusions; direct fluorescent antibody or molecular methods are used in diagnostic contexts.","notes":"Only describe intracellular inclusion-like structures when host cells and the preparation support that interpretation. Record stain and magnification carefully.","limits":"Routine bright-field morphology is not a dependable species-identification method; molecular/validated diagnostic methods are required."},
-    {"name":"Treponema spp.","group":"Bacterium","morphology":"Very thin, tightly coiled spirochetes","arrangement":"Individual spiral organisms; motility requires appropriate live/specialised observation and cannot be inferred from a fixed image","gram":"Poorly visualised by routine Gram stain","staining":"Dark-field microscopy, silver impregnation or specialised methods may be used; routine bright-field Gram stain is inadequate.","notes":"Record coil regularity and visibility only when the imaging method has sufficient resolution. State explicitly if the image is dark-field or a special stain.","limits":"Species cannot be identified from spiral shape alone; specialised validated testing is necessary."},
-    {"name":"Borrelia spp.","group":"Bacterium","morphology":"Relatively large, loosely coiled spirochetes","arrangement":"Individual spiral organisms","gram":"Poorly visualised by routine Gram stain","staining":"Giemsa/Wright-type stains in blood-film contexts and dark-field or other specialised microscopy may be used depending on species/context.","notes":"Describe broad, loose coils only if resolution and contrast are adequate. Record the specimen and imaging method; do not infer motility from a still image.","limits":"Overlaps with other spirochetes and cannot establish species or disease diagnosis from morphology alone."},
-]
-
 def safe_canvas_image_data(canvas_result):
     """Return canvas pixels when the component has produced them; avoid its RuntimeError."""
     if canvas_result is None:
@@ -115,21 +84,16 @@ def init_db():
         micro_cols = [r[1] for r in con.execute("PRAGMA table_info(microscopy)").fetchall()]
         if "image_blob" not in micro_cols:
             con.execute("ALTER TABLE microscopy ADD COLUMN image_blob BLOB")
-        # Create/upgrade the editable organism reference database without
-        # disturbing existing microscopy records or user-added references.
-        con.execute("""CREATE TABLE IF NOT EXISTS organism_reference ( name TEXT PRIMARY KEY, broad_group TEXT, morphology TEXT, staining TEXT, notes TEXT, arrangement TEXT, gram_reaction TEXT, observation_notes TEXT, limitations TEXT, is_custom INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP )""")
-        ref_cols = {r[1] for r in con.execute("PRAGMA table_info(organism_reference)").fetchall()}
-        ref_migrations = {
-            "arrangement":"TEXT", "gram_reaction":"TEXT",
-            "observation_notes":"TEXT", "limitations":"TEXT",
-            "is_custom":"INTEGER DEFAULT 0", "created_at":"TEXT"
-        }
-        for col, typ in ref_migrations.items():
-            if col not in ref_cols:
-                con.execute(f"ALTER TABLE organism_reference ADD COLUMN {col} {typ}")
-        for item in ORGANISM_REFERENCE_SEED:
-            con.execute("""INSERT OR IGNORE INTO organism_reference (name,broad_group,morphology,staining,notes,arrangement,gram_reaction,observation_notes,limitations,is_custom) VALUES (?,?,?,?,?,?,?,?,?,0)""",
-                (item["name"],item["group"],item["morphology"],item["staining"],item["limits"],item["arrangement"],item["gram"],item["notes"],item["limits"]))
+        # Seed organism reference records once.
+        count = con.execute("SELECT COUNT(*) FROM organism_reference").fetchone()[0] if _table_exists(con, "organism_reference") else 0
+        if not _table_exists(con, "organism_reference"):
+            con.execute("""CREATE TABLE organism_reference ( name TEXT PRIMARY KEY, broad_group TEXT, morphology TEXT, staining TEXT, notes TEXT )""")
+            seed = [
+                ("Staphylococcus aureus","Bacterium","Cocci; commonly clusters","Gram-positive","Morphology is supportive only; confirm identity with validated methods."),
+                ("Escherichia coli","Bacterium","Bacilli","Gram-negative","Morphology and Gram reaction do not establish species identity."),
+                ("Candida albicans","Fungus","Budding yeast; pseudohyphae; hyphae","Not classified by Gram reaction alone","Morphological forms vary with conditions; confirm using validated fungal identification.")
+            ]
+            con.executemany("INSERT INTO organism_reference VALUES (?,?,?,?,?)", seed)
 
 def _table_exists(con, name):
     return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
@@ -330,65 +294,173 @@ def _lab_diagram(title, stage, step_no, total, accent="#168c8c"):
 
 LABS = {
  "PCR — DNA amplification": {
-  "intro":"Follow the logic of a conventional PCR workflow, from assay design to result interpretation. The simulator focuses on concepts, controls and troubleshooting rather than instrument-specific operating settings.",
+  "intro":"Explore a conventional PCR workflow from assay planning to cautious result interpretation. The simulation focuses on concepts, controls, quality and contamination prevention rather than instrument-specific operating settings.",
+  "summary":"PCR results are interpreted only when the assay design, sample quality, controls and detection method are all acceptable. An amplification signal alone does not establish a clinical diagnosis or organism identity.",
+  "challenges":[
+   "A research question has been proposed, but the target sequence and intended use have not yet been defined. What should be clarified first?",
+   "The target is known, but the sample may contain degraded or inhibitory material. What should be reviewed before interpreting any result?",
+   "The assay requires primers. Which design decision is most important for target-specific amplification?",
+   "The reaction plan is being assembled. Which conceptual components belong in a PCR reaction?",
+   "A run is planned. Which controls are needed to evaluate successful amplification and possible contamination?",
+   "Several samples will be processed. Which quality practice helps reduce carry-over contamination?",
+   "You are reviewing the principle of thermal cycling. Which sequence describes the core phases?",
+   "The amplification stage is complete. What is the next appropriate conceptual action?",
+   "The sample shows a signal, but one control has an unexpected result. How should the finding be handled?",
+   "The result is ready for documentation. What should a scientifically responsible report include?"
+  ],
   "steps":[
-   ("Define the target and review assay design", "Identify the DNA region of interest and verify that the primer pair and assay are appropriate for the intended target.", ["Define the target and review assay design","Load the gel before preparing the assay","Interpret bands before amplification"]),
-   ("Prepare the conceptual reaction components", "A PCR reaction conceptually requires template DNA, forward and reverse primers, nucleotides, a thermostable DNA polymerase, buffer and appropriate controls.", ["Prepare the conceptual reaction components","Add antibody-coated wells","Apply a counterstain to a smear"]),
-   ("Include positive, negative and no-template controls", "Controls help distinguish successful target amplification from contamination, reagent failure or non-specific results.", ["Include positive, negative and no-template controls","Read the final gel immediately","Skip controls if the sample is known"]),
-   ("Run the thermal-cycle phases", "Denaturation separates DNA strands; annealing allows primers to bind; extension allows polymerase to synthesize complementary DNA. These phases repeat in cycles.", ["Run the thermal-cycle phases","Perform antibody washing","Measure an inhibition zone"]),
-   ("Review the amplification product", "The product may be assessed using an appropriate downstream detection method, such as gel electrophoresis, with controls considered alongside the sample.", ["Review the amplification product","Fix the bacterial smear","Read a precipitin spur"]),
-   ("Interpret the result with controls", "A target-consistent result is meaningful only when control outcomes and assay limitations are acceptable. A band alone is not definitive clinical identification.", ["Interpret the result with controls","Ignore the negative control","Report any band as a confirmed diagnosis"])
-  ]},
+   ("Define the target and intended question", "State the DNA target, the biological question and the intended application before choosing assay components. The target must match the question being investigated.", ["Define the target and intended question","Interpret a band before defining the target","Choose a result category before reviewing the assay"], "Establishes what the assay is designed to detect.", "Without a defined target, the result cannot be meaningfully interpreted."),
+   ("Review sample identity and nucleic-acid quality", "Check sample identity, integrity and the possibility of substances that interfere with amplification. A suitable quality assessment helps distinguish a true negative from a sample-related failure.", ["Review sample identity and nucleic-acid quality","Assume every sample is suitable","Ignore possible amplification inhibitors"], "Assesses whether the input material is appropriate for the assay.", "Poor-quality or inhibitory samples can produce misleading or absent signals."),
+   ("Evaluate primer specificity and assay design", "Review whether the primer pair is appropriate for the target and whether the design has been checked for likely non-specific binding. The design should be supported by suitable reference information.", ["Evaluate primer specificity and assay design","Select primers only by their label colour","Use unrelated primers for every target"], "Supports selective recognition and amplification of the intended DNA region.", "Poor design can produce non-specific products or missed targets."),
+   ("Plan the conceptual reaction components", "A conventional PCR reaction conceptually includes template DNA, forward and reverse primers, nucleotides, a thermostable DNA polymerase and a compatible buffer system. The exact validated formulation belongs to the approved assay protocol.", ["Plan the conceptual reaction components","Add antibody-coated wells","Apply a counterstain to a bacterial smear"], "Ensures the reaction contains the molecular elements required for DNA synthesis.", "Omitting or substituting a required component can invalidate the reaction."),
+   ("Include appropriate assay controls", "Plan a positive control, a negative control and a no-template control where appropriate. Controls help assess assay performance, contamination and interpretation of sample results.", ["Include appropriate assay controls","Skip controls when a sample is familiar","Treat every negative result as proof of target absence"], "Checks whether the assay and run behaved as expected.", "Without controls, a sample signal or lack of signal may be uninterpretable."),
+   ("Apply contamination-prevention principles", "Use the laboratory's approved separation, workflow and contamination-control practices. Keep pre-amplification and post-amplification activities appropriately separated under the local SOP.", ["Apply contamination-prevention principles","Move amplified material into clean preparation areas without controls","Reuse materials without following the SOP"], "Reduces the chance of carry-over DNA contaminating the assay.", "Contamination can create false-positive signals and compromise the whole run."),
+   ("Understand the thermal-cycle phases", "The conceptual cycle includes denaturation to separate DNA strands, annealing to allow primers to bind, and extension for polymerase-mediated DNA synthesis. These phases are repeated according to the validated assay design.", ["Understand the thermal-cycle phases","Perform antibody washing","Measure a bacterial inhibition zone"], "Explains how target DNA is copied through repeated cycles.", "Understanding the phases helps students interpret assay design and troubleshooting."),
+   ("Select an appropriate product-detection approach", "Choose a validated downstream detection approach suited to the assay, such as an appropriate electrophoretic or real-time signal-based method. Detection must be interpreted with the assay design in mind.", ["Select an appropriate product-detection approach","Fix the bacterial smear","Read a precipitin spur"], "Connects amplification to an observable analytical signal.", "A detection method that does not match the assay can lead to incorrect conclusions."),
+   ("Interpret sample findings alongside controls", "Assess the sample result only after checking control outcomes and run acceptance criteria. An unexpected control means the run may require investigation or repetition under the approved SOP.", ["Interpret sample findings alongside controls","Ignore an unexpected negative control","Report any signal as a confirmed diagnosis"], "Determines whether the run is valid enough for interpretation.", "Controls protect against false conclusions from contamination or assay failure."),
+   ("Document the result and its limitations", "Record the target, assay identity, control outcomes, result, deviations and relevant limitations. Avoid claiming species identity or clinical diagnosis beyond what the validated assay supports.", ["Document the result and its limitations","Report only the strongest signal","Omit control outcomes from the report"], "Creates a traceable and transparent record of the analysis.", "Clear reporting supports reproducibility and prevents overinterpretation.")
+  ]
+ },
  "Ouchterlony — double immunodiffusion": {
-  "intro":"Learn how soluble antigen and antibody diffuse through a gel and form visible precipitin lines where they meet at an appropriate equivalence relationship.",
+  "intro":"Learn how soluble antigen and antibody diffuse through a gel and form visible precipitin lines where specific binding occurs in a zone of equivalence.",
+  "summary":"Ouchterlony patterns are interpreted by line relationships: identity, non-identity or partial identity. The pattern must be considered alongside sample identity, controls and assay limitations.",
+  "challenges":[
+   "You are given a question about antigenic relationships. What should be established before preparing the comparison?",
+   "The teaching model requires a gel matrix. What property makes the matrix suitable for diffusion?",
+   "Several antigen samples will be compared with an antibody preparation. What should guide the well layout?",
+   "The wells are planned. What must be done before samples are introduced into the conceptual model?",
+   "The preparations are ready. How should their identities be handled in the simulated setup?",
+   "The gel model is prepared. What physical process allows a precipitin line to form?",
+   "Visible lines are present. What should be examined before classifying the pattern?",
+   "Two lines merge smoothly, cross, or form a spur. What do these relationships represent?",
+   "One expected line is absent. What should be reviewed before concluding that antigen is absent?",
+   "The pattern has been interpreted. What should be included in the final record?"
+  ],
   "steps":[
-   ("Understand the gel and well layout", "A central well and surrounding wells are arranged so the antigen and antibody preparations can diffuse toward one another in the gel.", ["Understand the gel and well layout","Place antibiotic discs on agar","Prepare a stained bacterial smear"]),
-   ("Assign antigen and antibody preparations", "Identify which well contains the antibody preparation and which contain the antigen samples; keep the sample identities clear.", ["Assign antigen and antibody preparations","Add DNA primers to the wells","Apply a Gram counterstain"]),
-   ("Allow the reactants to diffuse", "Antigen and antibody molecules move through the gel. Where specific binding occurs in a zone of equivalence, an insoluble immune complex can form.", ["Allow the reactants to diffuse","Heat-separate DNA strands","Measure a bacterial inhibition zone"]),
-   ("Observe the precipitin-line pattern", "Look for the relationship between lines: smooth fusion, crossing lines, or a spur-like pattern.", ["Observe the precipitin-line pattern","Count PCR cycles","Assess colony growth on a plate"]),
-   ("Classify the pattern", "Identity: fused continuous line. Non-identity: crossing lines. Partial identity: fused line with a spur, reflecting shared and non-shared determinants.", ["Classify the pattern","Call every pattern identity","Assume no line proves antigen absence"]),
-   ("State limitations and controls", "A missing line can have several explanations, including concentration or technical factors. Interpret the pattern with known controls and assay context.", ["State limitations and controls","Conclude antigen is absent without review","Ignore sample concentration"])
-  ]},
+   ("Define the antigenic comparison question", "Specify which antigen preparations are being compared and what relationship the exercise is intended to assess.", ["Define the antigenic comparison question","Classify a line before identifying the samples","Assume all samples contain identical antigens"], "Sets the scientific question for the comparison.", "A clear question prevents overinterpretation of line patterns."),
+   ("Understand the role of the gel matrix", "The gel provides a medium through which soluble antigen and antibody molecules can diffuse toward one another while remaining spatially separated at the start.", ["Understand the role of the gel matrix","Use an agar plate for antibiotic susceptibility","Use a smear as the diffusion matrix"], "Provides the environment for controlled molecular diffusion.", "The matrix makes the spatial relationship between reactants visible."),
+   ("Plan the well arrangement", "Choose a layout that allows the antigen and antibody preparations to diffuse toward one another and permits clear comparison among samples.", ["Plan the well arrangement","Place all samples in one unlabelled well","Arrange wells without considering the comparison"], "Creates a readable spatial design for the immunodiffusion comparison.", "A clear layout helps prevent sample mix-ups and supports interpretation."),
+   ("Label the sample positions", "Assign an unambiguous identity to each well position before interpreting the model. Include reference or control positions when required by the teaching design.", ["Label the sample positions","Leave wells unidentified until after reading","Swap sample labels during interpretation"], "Maintains traceability of antigen and antibody positions.", "Incorrect labels can reverse or invalidate the interpretation."),
+   ("Assign antigen and antibody preparations", "Identify which preparation contains antibody and which contains each antigen sample. Keep sample identities consistent throughout the exercise.", ["Assign antigen and antibody preparations","Add DNA primers to the wells","Apply a Gram counterstain"], "Ensures that the observed line relationships are attributed to the correct preparations.", "The pattern has no useful meaning if sample identities are uncertain."),
+   ("Understand diffusion and immune-complex formation", "Antigen and antibody molecules diffuse through the gel. A visible precipitate may form where specific binding occurs at an appropriate antigen-to-antibody relationship.", ["Understand diffusion and immune-complex formation","Heat-separate DNA strands","Measure a bacterial inhibition zone"], "Explains the physical and immunological basis of the precipitin line.", "This principle is essential for understanding why and where lines appear."),
+   ("Observe line continuity and position", "Examine the shape, continuity and relationship of the precipitin lines rather than relying only on their presence or intensity.", ["Observe line continuity and position","Count PCR cycles","Assess colony growth on a plate"], "Captures the visual evidence needed for pattern classification.", "Careful observation reduces misclassification of related patterns."),
+   ("Classify identity, non-identity or partial identity", "Identity is represented by a fused continuous line; non-identity by crossing lines; partial identity by a fused line with a spur, indicating shared and non-shared antigenic determinants.", ["Classify identity, non-identity or partial identity","Call every pattern identity","Assume no line proves antigen absence"], "Translates the line pattern into an antigenic relationship.", "Correct classification is the central interpretation of the method."),
+   ("Review controls and alternative explanations", "A missing or atypical line can reflect concentration, diffusion, sample quality or technical factors. Review controls and the assay context before drawing a conclusion.", ["Review controls and alternative explanations","Conclude antigen is absent without review","Ignore sample concentration"], "Checks whether the observed pattern is reliable.", "An absent line is not automatically proof that an antigen is absent."),
+   ("Document the pattern and interpretation", "Record the sample layout, observed line relationship, controls, interpretation and limitations. Preserve the distinction between an observed pattern and a broader biological conclusion.", ["Document the pattern and interpretation","Report a conclusion without describing the pattern","Discard the sample layout"], "Creates a transparent record of the immunodiffusion result.", "Documentation allows another learner or reviewer to verify the interpretation.")
+  ]
+ },
  "Gram staining": {
-  "intro":"Practise the sequence and understand why Gram-positive cells generally remain purple while Gram-negative cells become pink after counterstaining.",
+  "intro":"Practise the logic and quality checks of Gram staining. The simulation covers the sequence, differential staining principle, microscopy and cautious reporting.",
+  "summary":"Gram reaction and morphology are preliminary descriptive findings. Smear quality, culture age, decolorization and microscopy affect the result; Gram appearance alone does not establish species identity.",
+  "challenges":[
+   "A specimen arrives for a teaching demonstration. What should be confirmed before beginning?",
+   "The sample is ready for slide preparation. What kind of smear supports interpretation?",
+   "The smear has been prepared. What must happen before staining proceeds?",
+   "The differential staining sequence begins. Which reagent is the primary stain?",
+   "The primary stain has been applied. Which reagent acts as the mordant?",
+   "The smear now requires differentiation. What is the purpose of decolorization?",
+   "After differentiation, what reagent provides the counterstain?",
+   "The slide is ready for examination. What should be assessed microscopically?",
+   "The staining appears unusually pale or uniformly purple. What quality factors should be reviewed?",
+   "The observations are complete. How should the result be reported?"
+  ],
   "steps":[
-   ("Prepare a thin smear and allow it to dry", "A properly prepared, appropriately fixed smear supports clear microscopic interpretation. Excessively thick or damaged smears can distort results.", ["Prepare a thin smear and allow it to dry","Apply the counterstain first","Observe the wet culture directly"]),
-   ("Apply the primary stain: crystal violet", "Crystal violet initially stains bacterial cells purple, regardless of their Gram classification.", ["Apply the primary stain: crystal violet","Apply safranin","Use the decolorizer as the first stain"]),
-   ("Apply the mordant: iodine", "Iodine forms a crystal-violet–iodine complex that helps retain the primary stain, especially in Gram-positive cell walls.", ["Apply the mordant: iodine","Apply immersion oil","Add a fluorescent antibody"]),
-   ("Perform controlled decolorization", "The decolorization step differentiates the groups: Gram-negative cells lose the primary stain more readily; Gram-positive cells generally retain it.", ["Perform controlled decolorization","Repeat crystal violet indefinitely","Skip directly to microscopy"]),
-   ("Apply the counterstain: safranin", "Previously decolorized Gram-negative cells take up the counterstain and appear pink/red; Gram-positive cells remain predominantly purple.", ["Apply the counterstain: safranin","Apply iodine again as the final stain","Add an antigen-antibody conjugate"]),
-   ("Examine and report with quality checks", "Assess cell morphology, arrangement and staining quality. Over-decolorization, under-decolorization, culture age and smear thickness can affect interpretation.", ["Examine and report with quality checks","Report species identity from colour alone","Ignore smear quality"])
-  ]},
+   ("Confirm specimen identity and suitability", "Check the specimen label, source, teaching objective and suitability for the staining exercise before interpreting any microscopic finding.", ["Confirm specimen identity and suitability","Begin staining an unidentified slide","Assume every specimen has the same expected morphology"], "Establishes traceability and context for the observation.", "An unidentified or unsuitable specimen cannot support a reliable report."),
+   ("Prepare a thin, representative smear", "A thin and even smear helps produce interpretable staining and reduces overlap. Thick or uneven material can obscure cell shape and staining reaction.", ["Prepare a thin, representative smear","Apply the counterstain first","Observe an unsuitable wet preparation as a completed Gram stain"], "Creates a specimen layer suitable for differential staining and microscopy.", "Smear thickness strongly influences decolorization and visual interpretation."),
+   ("Allow the preparation to dry and follow approved fixation", "The preparation must be appropriately dried and fixed according to the institution's approved teaching SOP before staining. The simulator does not replace local procedural instructions.", ["Allow the preparation to dry and follow approved fixation","Proceed with staining while the smear is wet","Skip all preparation checks"], "Helps the material remain appropriately associated with the slide during staining.", "Poor preparation can cause specimen loss, distortion or unsafe handling."),
+   ("Apply the primary stain: crystal violet", "Crystal violet initially colours bacterial cells purple, regardless of their Gram classification.", ["Apply the primary stain: crystal violet","Apply safranin as the first stain","Use decolorizer as the primary stain"], "Provides the initial colour taken up by the cells.", "It establishes the starting point for the differential staining sequence."),
+   ("Apply the mordant: iodine", "Iodine supports formation of a crystal-violet–iodine complex that is retained more effectively by many Gram-positive cell walls.", ["Apply the mordant: iodine","Apply immersion oil as the mordant","Add a fluorescent antibody"], "Helps retain the primary stain during the differential stage.", "Without the mordant concept, the basis of Gram differentiation is misunderstood."),
+   ("Understand controlled decolorization", "The decolorization stage differentiates groups: Gram-negative cells generally lose the primary stain more readily, while Gram-positive cells generally retain it. Interpretation depends on appropriate technique under the SOP.", ["Understand controlled decolorization","Repeat crystal violet indefinitely","Skip directly to microscopy"], "Creates the differential step that separates the staining responses.", "Over- or under-decolorization can produce misleading Gram reactions."),
+   ("Apply the counterstain: safranin", "Previously decolorized Gram-negative cells take up the counterstain and appear pink/red; Gram-positive cells usually remain predominantly purple.", ["Apply the counterstain: safranin","Apply iodine again as the final stain","Add an antigen-antibody conjugate"], "Makes decolorized cells visible in a contrasting colour.", "The counterstain completes the differential colour pattern."),
+   ("Examine morphology and arrangement", "Assess cell shape, arrangement, staining reaction, distribution and the quality of the microscopic field. Use appropriate microscopy practice and institutional guidance.", ["Examine morphology and arrangement","Report species identity from colour alone","Ignore cell arrangement"], "Turns the stained preparation into structured descriptive observations.", "Morphology and arrangement provide context but are not definitive species identification."),
+   ("Evaluate staining quality and possible errors", "Review smear thickness, preparation quality, culture age, stain quality and decolorization as possible influences on an unexpected appearance.", ["Evaluate staining quality and possible errors","Assume every unusual colour is a new organism","Ignore the quality of the preparation"], "Checks whether the visual result is technically credible.", "Quality review prevents avoidable false interpretation."),
+   ("Report the Gram reaction with limitations", "Report the observed Gram reaction, morphology, arrangement and any quality limitations. Do not infer a genus or species from colour and shape alone.", ["Report the Gram reaction with limitations","Report species identity from colour alone","Omit any note about poor staining quality"], "Produces a concise, evidence-based microscopy record.", "Cautious reporting prevents descriptive findings from being mistaken for definitive identification.")
+  ]
+ },
  "Antimicrobial susceptibility — disk diffusion": {
-  "intro":"Explore the logic of antimicrobial susceptibility testing and interpretation. This is a simulated decision pathway; clinical interpretation must use the current validated standard and organism-specific breakpoints.",
+  "intro":"Explore the logic of antimicrobial susceptibility testing and interpretation. This is a simulated decision pathway; clinical interpretation must use current validated standards and organism-specific breakpoints.",
+  "summary":"Disk-diffusion results are interpreted using a validated method, quality-control acceptance and organism-specific breakpoints. Zone size alone is not a universal measure of clinical effectiveness.",
+  "challenges":[
+   "A susceptibility test is requested. What must be known about the organism and method first?",
+   "The laboratory is preparing to review the test. What quality information is essential?",
+   "The simulated plate and disc positions are shown. What should be checked before interpreting zones?",
+   "The method requires a consistent test inoculum. What principle matters most?",
+   "The plate has been processed according to an approved SOP. What should be evaluated around each disc?",
+   "The zone measurements are available. What reference should be used for interpretation?",
+   "A breakpoint table is available. Which factors determine the correct criteria?",
+   "One result appears unusual. What should happen before reporting it?",
+   "The interpretation categories have been assigned. What should be reviewed alongside them?",
+   "The report is ready. What should the final result communicate?"
+  ],
   "steps":[
-   ("Confirm organism identity and test suitability", "The organism and test method must be appropriate for the selected standardized susceptibility method.", ["Confirm organism identity and test suitability","Choose breakpoints before identifying the organism","Interpret a zone without knowing the organism"]),
-   ("Check method quality and control status", "Media, antimicrobial discs, inoculum quality and quality-control results influence reliability. Follow the current laboratory standard for all operational parameters.", ["Check method quality and control status","Ignore quality control","Use expired discs without documentation"]),
-   ("Review the simulated plate and disc layout", "The educational plate represents antimicrobial discs placed on an inoculated agar surface; the simulator does not provide live-culture handling instructions.", ["Review the simulated plate and disc layout","Add PCR primers to the plate","Read antibody precipitin lines"]),
-   ("Assess the inhibition zones", "The clear zone around a disc is measured according to the applicable standard; the zone diameter is not interpreted in isolation.", ["Assess the inhibition zones","Measure the colour of the disc","Count PCR amplicons"]),
-   ("Apply current organism-specific breakpoints", "Compare measurements with the current CLSI or EUCAST criteria applicable to the organism, drug and method; categories can include susceptible, increased exposure/intermediate, or resistant depending on the standard.", ["Apply current organism-specific breakpoints","Use one universal breakpoint for every organism","Guess susceptibility from the largest disc"]),
-   ("Validate and report the result", "Check quality-control acceptance, unusual phenotypes and method limitations before reporting. Susceptibility categories support, but do not replace, clinical judgement.", ["Validate and report the result","Report without checking controls","Assume in-vitro susceptibility guarantees cure"])
-  ]},
+   ("Confirm organism identity and test suitability", "The organism and test method must be appropriate for the selected standardized susceptibility method. The method and organism determine which interpretive criteria can be used.", ["Confirm organism identity and test suitability","Choose breakpoints before identifying the organism","Interpret a zone without knowing the organism"], "Ensures that the selected test and interpretation are appropriate.", "Breakpoints are not interchangeable across all organisms and methods."),
+   ("Review the current validated method and quality controls", "Check the applicable laboratory standard, media and reagent quality, disc integrity and quality-control status. Follow the current approved SOP for all operational parameters.", ["Review the current validated method and quality controls","Ignore quality control","Use expired discs without documentation"], "Confirms that the test system is operating within accepted quality requirements.", "A technically invalid test can lead to incorrect susceptibility categorization."),
+   ("Review the simulated plate and disc layout", "Confirm that the educational plate represents the intended organism and antimicrobial disc set, and that the positions can be identified without ambiguity.", ["Review the simulated plate and disc layout","Add PCR primers to the plate","Read antibody precipitin lines"], "Establishes which zones correspond to which antimicrobial agents.", "Mislabelled or confused discs invalidate the interpretation."),
+   ("Understand inoculum standardization", "The test relies on a standardized inoculum concept so that growth density does not distort zone interpretation. Exact preparation and acceptance parameters must come from the current validated SOP.", ["Understand inoculum standardization","Use any growth density without review","Change the test method between samples"], "Supports comparability of the test conditions.", "Inoculum variation can alter zone sizes and lead to false categorization."),
+   ("Assess the inhibition-zone measurements", "The clear zone around a disc is measured according to the applicable standard. The measurement must be associated with the correct antimicrobial and interpreted in context.", ["Assess the inhibition-zone measurements","Measure the colour of the disc","Count PCR amplicons"], "Converts the visible growth pattern into a standardized measurement.", "A measurement without correct identification and method context is not interpretable."),
+   ("Select the current organism-specific breakpoint source", "Use the current CLSI or EUCAST criteria applicable to the organism, antimicrobial, method and reporting context. Do not mix criteria from different standards without justification.", ["Select the current organism-specific breakpoint source","Use one universal breakpoint for every organism","Guess susceptibility from the largest disc"], "Links the measured zone to a recognized interpretation framework.", "Breakpoints depend on organism-drug combinations and may be revised."),
+   ("Apply the correct interpretive criteria", "Compare the measured zone with the relevant organism- and drug-specific criteria. Categories and terminology must match the chosen current standard.", ["Apply the correct interpretive criteria","Use a breakpoint from an unrelated organism","Guess the category from visual appearance"], "Translates the measurement into a standardized susceptibility category.", "Incorrect criteria can misclassify an isolate."),
+   ("Investigate unusual results and QC failures", "Review unexpected phenotypes, control results, method deviations and possible technical issues. A failed quality-control result must be addressed before patient-related reporting.", ["Investigate unusual results and QC failures","Report without checking controls","Ignore an unexpected phenotype"], "Determines whether the result is reliable and whether further review is needed.", "Unresolved QC failures can make the test result invalid."),
+   ("Review clinical and methodological limitations", "Consider the limits of in-vitro testing, the organism, test method and current interpretive standard. Susceptibility categories support clinical decisions but do not independently guarantee treatment success.", ["Review clinical and methodological limitations","Assume in-vitro susceptibility guarantees cure","Ignore the method used"], "Places the laboratory finding in its proper interpretive context.", "Prevents laboratory categories from being overstated as clinical outcomes."),
+   ("Validate and report the result", "Record the organism, method, antimicrobial, measurement, breakpoint source, category, QC status and relevant limitations in accordance with local reporting policy.", ["Validate and report the result","Report without documenting the method","Assume the largest zone always means best treatment"], "Produces a traceable susceptibility report.", "Complete reporting supports safe interpretation, audit and reproducibility.")
+  ]
+ },
  "Chicken-egg inoculation — conceptual model": {
-  "intro":"A biosafety-focused learning pathway covering the purpose of embryonated-egg systems, route selection as a concept, observation and interpretation. This is a non-operational simulation only: it intentionally omits inoculation technique, site coordinates, volumes, timing and incubation parameters.",
+  "intro":"A biosafety-focused learning pathway covering the purpose of embryonated-egg systems, study planning, welfare oversight and interpretation. This is a non-operational simulation only; it intentionally excludes inoculation technique, route coordinates, volumes, timing and incubation parameters.",
+  "summary":"Embryonated-egg systems require institutional approval, risk assessment, trained supervision and predefined welfare endpoints. This learning model does not authorize or teach real inoculation procedures.",
+  "challenges":[
+   "A learner is asked to explain why an embryonated-egg model might be discussed. What should be defined first?",
+   "A proposed study involves biological material. What must be reviewed before any real activity?",
+   "Different research questions may relate to different biological compartments. How should route concepts be considered?",
+   "The model involves an organism or biological agent. What determines whether the work is permissible?",
+   "A study plan is being reviewed. What should be established for welfare oversight?",
+   "The simulation presents observation categories. What is the correct way to monitor outcomes?",
+   "A change is observed. How should it be interpreted?",
+   "The exercise has ended. What should be documented?",
+   "Biological material remains after the exercise. How should it be managed?",
+   "The learner is preparing a summary. What is essential to communicate about the model?"
+  ],
   "steps":[
-   ("Define the learning objective and biological risk", "Establish why an embryonated-egg model is being discussed and whether the exercise is an approved, supervised teaching simulation.", ["Define the learning objective and biological risk","Begin manipulation before risk review","Assume all agents are harmless"]),
-   ("Review approvals, containment and trained supervision", "Any real work involving infectious material requires institutional approval, a risk assessment, appropriate containment and trained supervision. This simulator does not authorize practical work.", ["Review approvals, containment and trained supervision","Choose a route from convenience alone","Skip institutional biosafety review"]),
-   ("Compare route concepts at a high level", "Different routes are associated with different research questions and biological compartments. Select a route only within an approved protocol; no practical route instructions are provided here.", ["Compare route concepts at a high level","Use the same route for every research question","Choose a route without a defined endpoint"]),
-   ("Understand monitoring and humane endpoints", "The conceptual workflow includes predefined observation criteria, welfare considerations and stopping rules under institutional oversight.", ["Understand monitoring and humane endpoints","Observe without predefined endpoints","Ignore welfare considerations"]),
-   ("Interpret observations against controls", "Observations must be compared with appropriate controls and the study question; non-specific changes should not be treated as proof of a particular agent.", ["Interpret observations against controls","Assume any change confirms the target","Discard control observations"]),
-   ("Document outcomes and follow approved disposal", "Record the outcome and deviations. Any real biological materials must be handled and disposed of only under the institution's approved biosafety procedures.", ["Document outcomes and follow approved disposal","Dispose of materials as ordinary waste by default","Leave biological materials undocumented"])
-  ]},
+   ("Define the learning objective and model rationale", "State the educational or research question and explain why an embryonated-egg model is being discussed. Consider whether an alternative model could address the question.", ["Define the learning objective and model rationale","Begin manipulation before defining the question","Assume every model is appropriate for every question"], "Clarifies the purpose and scientific rationale for discussing the model.", "A defined objective supports ethical and scientifically relevant model selection."),
+   ("Review institutional approval and risk assessment", "Any real work involving biological material requires appropriate institutional review, risk assessment, approved facilities and trained supervision. This simulator does not grant authorization.", ["Review institutional approval and risk assessment","Choose a route from convenience alone","Skip institutional biosafety review"], "Establishes whether the proposed work is permitted and appropriately controlled.", "Approval and risk review protect learners, staff, the environment and study integrity."),
+   ("Compare route concepts only at a high level", "Different route concepts are associated with different biological compartments and research questions. Selection must be made only within an approved protocol; no practical route instructions are provided here.", ["Compare route concepts only at a high level","Use the same route for every research question","Choose a route without a defined endpoint"], "Connects the model concept to the scientific question without providing operational instructions.", "Route choice is a scientific and oversight decision, not a convenience choice."),
+   ("Confirm model suitability and oversight", "Confirm that the model is scientifically justified, permitted by institutional oversight and supported by appropriate expertise and facilities.", ["Confirm model suitability and oversight","Assume all biological agents are harmless","Proceed without trained supervision"], "Checks that the model is appropriate and responsibly governed.", "The model must not be used outside approved institutional controls."),
+   ("Define welfare monitoring and humane endpoints", "Establish predefined observation criteria, welfare considerations and stopping rules under institutional oversight before any real study begins.", ["Define welfare monitoring and humane endpoints","Observe without predefined endpoints","Ignore welfare considerations"], "Places welfare monitoring at the centre of study planning.", "Predefined endpoints reduce avoidable harm and support consistent oversight."),
+   ("Understand the monitoring framework", "The conceptual workflow includes scheduled observations under the approved plan, clear documentation and escalation when predefined concerns arise. Operational details belong to the approved protocol.", ["Understand the monitoring framework","Observe without recording findings","Change criteria after seeing the outcome"], "Provides a consistent framework for evaluating the model.", "Consistent monitoring helps distinguish planned observations from unstructured impressions."),
+   ("Interpret observations against controls", "Compare observations with appropriate controls and the study question. Non-specific changes should not be treated as proof of a particular agent or mechanism.", ["Interpret observations against controls","Assume any change confirms the target","Discard control observations"], "Connects observations to the study design and evidence.", "Controls help avoid attributing unrelated effects to the target."),
+   ("Record outcomes and deviations", "Document observations, deviations, oversight decisions and the interpretation. Keep the record factual and distinguish observations from hypotheses.", ["Record outcomes and deviations","Leave deviations undocumented","Report only the preferred outcome"], "Creates an auditable account of what was observed.", "Transparent documentation is essential for review and reproducibility."),
+   ("Follow approved biological-material management", "Any real biological materials must be handled, transported and disposed of only under the institution's approved biosafety procedures and applicable regulations.", ["Follow approved biological-material management","Dispose of materials as ordinary waste by default","Leave biological materials undocumented"], "Ensures that materials are managed under appropriate containment and policy.", "Improper disposal can create safety and environmental risks."),
+   ("Communicate limitations and oversight requirements", "Summarize the model's purpose, approval context, welfare safeguards, observations and limitations. Make clear that a conceptual simulation is not a practical authorization or substitute for training.", ["Communicate limitations and oversight requirements","Present the simulation as authorization to perform the procedure","Omit welfare and approval information"], "Ensures the learning outcome is communicated responsibly.", "Clear boundaries prevent an educational model from being mistaken for an approved SOP.")
+  ]
+ },
  "ELISA — enzyme-linked immunosorbent assay": {
-  "intro":"Follow the logic of an ELISA workflow: immobilization, specific binding, enzyme-linked detection, signal development and control-based interpretation.",
+  "intro":"Follow the logic of an ELISA workflow: assay selection, binding interactions, washing, enzyme-linked detection, signal measurement and control-based interpretation.",
+  "summary":"ELISA interpretation depends on assay format, specificity, controls, calibration or cutoff and validated acceptance criteria. A signal should not be interpreted in isolation.",
+  "challenges":[
+   "A laboratory question asks whether an antigen or antibody is being detected. What must be selected first?",
+   "The format is selected. What should be reviewed about the capture component or sample?",
+   "Unoccupied plate surfaces may bind material nonspecifically. What conceptual step addresses this?",
+   "The target-binding stage is planned. What is the role of the specific binding partner?",
+   "Unbound material may remain after binding. What is the purpose of washing?",
+   "The assay needs a detectable signal. What does the enzyme-linked component provide?",
+   "A substrate is associated with the enzyme label. What is the purpose of signal development?",
+   "A plate reader produces values. What should the values be compared with?",
+   "A sample signal is near the decision threshold. What else should be reviewed?",
+   "The assay interpretation is complete. What should be included in the report?"
+  ],
   "steps":[
-   ("Select the ELISA format and assay question", "Clarify whether the assay is direct, indirect, sandwich or competitive, because the target and detection arrangement differ.", ["Select the ELISA format and assay question","Choose a Gram stain format","Start signal development before defining the target"]),
-   ("Immobilize the capture component or sample", "In a plate-based assay, the relevant antigen, antibody or capture reagent is associated with the well surface according to the chosen format.", ["Immobilize the capture component or sample","Add a PCR extension enzyme","Apply a bacterial counterstain"]),
-   ("Block unoccupied binding sites", "A blocking step reduces non-specific adsorption to the plate surface and helps improve assay specificity.", ["Block unoccupied binding sites","Skip directly to reading absorbance","Decolorize the plate"]),
-   ("Add the specific binding partner and wash", "The target-specific binding interaction occurs, followed by washing to remove unbound material. The exact order depends on the ELISA format.", ["Add the specific binding partner and wash","Measure inhibition zones","Allow antigens to diffuse through agar"]),
-   ("Add enzyme-linked detection and develop signal", "An enzyme label acts on its substrate to produce a measurable signal. Signal direction and strength depend on the assay design.", ["Add enzyme-linked detection and develop signal","Add safranin","Run thermal cycling"]),
-   ("Read against standards and controls", "Interpret the signal using the assay's calibration or cutoff, positive and negative controls, and validated acceptance criteria.", ["Read against standards and controls","Call every strong signal positive without controls","Ignore the assay cutoff"])
-  ]}
+   ("Define the assay question and select the ELISA format", "Clarify whether the assay is direct, indirect, sandwich or competitive. The target and detection arrangement differ among formats, so the format must match the analytical question.", ["Define the assay question and select the ELISA format","Choose a Gram stain format","Start signal development before defining the target"], "Aligns the assay architecture with the target being measured.", "A mismatch between assay format and question can invalidate interpretation."),
+   ("Identify the capture component or sample", "Determine which antigen, antibody or sample component is immobilized or captured according to the chosen format. Keep the target and capture roles clear.", ["Identify the capture component or sample","Add a PCR extension enzyme","Apply a bacterial counterstain"], "Establishes the first specific recognition component of the assay.", "The capture arrangement determines what the assay can detect."),
+   ("Understand blocking of nonspecific binding sites", "A blocking step reduces nonspecific adsorption to unoccupied plate surfaces and helps improve assay specificity.", ["Understand blocking of nonspecific binding sites","Skip directly to reading absorbance","Decolorize the plate"], "Reduces background binding unrelated to the target.", "High nonspecific background can obscure true assay differences."),
+   ("Add the target-specific binding partner conceptually", "The appropriate antigen or antibody binding partner interacts with the target according to the selected ELISA format. The order of components depends on the assay design.", ["Add the target-specific binding partner conceptually","Measure inhibition zones","Allow antigens to diffuse through agar"], "Creates the specific recognition event measured by the assay.", "Specific binding is the basis of ELISA selectivity."),
+   ("Understand the role of washing", "Washing removes unbound or weakly associated material between assay stages. The sequence and acceptance criteria depend on the validated assay protocol.", ["Understand the role of washing","Skip all washing steps","Add a Gram counterstain"], "Reduces background by removing material that is not specifically retained.", "Insufficient washing can produce elevated background and misleading signals."),
+   ("Add the enzyme-linked detection component", "An enzyme-linked detection reagent is associated with the target-binding complex according to the assay format. Its role is to connect molecular recognition to a measurable signal.", ["Add the enzyme-linked detection component","Run thermal cycling","Measure a bacterial inhibition zone"], "Provides the enzyme activity needed for signal generation.", "The detection arrangement determines whether signal is related to target presence or amount."),
+   ("Understand substrate-based signal development", "The enzyme acts on a compatible substrate to produce a measurable signal. The relationship between signal and target depends on whether the assay is direct, indirect, sandwich or competitive.", ["Understand substrate-based signal development","Apply safranin","Read a precipitin spur"], "Converts molecular recognition into an observable analytical output.", "Signal direction and strength must be interpreted according to assay design."),
+   ("Measure the signal with appropriate instrumentation", "Use the validated measurement approach for the assay, such as an appropriate absorbance or other signal readout. Instrument output should be checked for quality and range.", ["Measure the signal with appropriate instrumentation","Estimate the result by eye only","Count bacterial colonies"], "Produces a quantitative or semi-quantitative signal for interpretation.", "Consistent measurement improves comparability and reduces subjective reading."),
+   ("Interpret against standards and controls", "Compare the signal with the assay's calibration curve or cutoff and review positive, negative and other required controls. Apply validated acceptance criteria before assigning a result.", ["Interpret against standards and controls","Call every strong signal positive without controls","Ignore the assay cutoff"], "Determines whether the observed signal meets the assay's interpretation rules.", "Controls and calibration protect against false-positive and false-negative conclusions."),
+   ("Report the result with assay limitations", "Document the assay format, target, control outcomes, calibration or cutoff, result and limitations. Avoid interpreting a signal beyond what the validated assay supports.", ["Report the result with assay limitations","Report only the strongest signal","Omit the assay cutoff and controls"], "Creates a complete and interpretable assay record.", "Transparent reporting supports quality review and responsible use of results.")
+  ]
+ }
 }
 
 
@@ -955,49 +1027,6 @@ elif page == "Microscopy & Morphology":
                 "Total pixels": f"{image_width * image_height:,}",
                 "File size": f"{len(image_data):,} bytes",
             })
-            # Automatic, non-AI shape screening. This is intentionally limited
-            # to broad geometry; it cannot identify an organism or species.
-            st.markdown("**Automatic image morphology screen**")
-            if OPENCV_AVAILABLE:
-                try:
-                    rgb_screen = np.array(preview.convert("RGB"))
-                    gray_screen = cv2.cvtColor(rgb_screen, cv2.COLOR_RGB2GRAY)
-                    blur_screen = cv2.GaussianBlur(gray_screen, (3, 3), 0)
-                    _, mask_dark = cv2.threshold(blur_screen, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-                    _, mask_light = cv2.threshold(blur_screen, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                    candidates_masks = []
-                    total_px = gray_screen.shape[0] * gray_screen.shape[1]
-                    for candidate_mask in (mask_dark, mask_light):
-                        fg_fraction = float(np.count_nonzero(candidate_mask)) / max(total_px, 1)
-                        count_labels, labels_screen, stats_screen, centroids_screen = cv2.connectedComponentsWithStats(candidate_mask, 8)
-                        valid_stats = [stt for stt in stats_screen[1:] if 6 <= stt[cv2.CC_STAT_AREA] <= total_px * 0.01]
-                        candidates_masks.append((abs(fg_fraction - 0.12), valid_stats, fg_fraction))
-                    _, valid_stats, fg_fraction = min(candidates_masks, key=lambda z: z[0])
-                    ratios_screen = [max(stt[cv2.CC_STAT_WIDTH], stt[cv2.CC_STAT_HEIGHT]) / max(1, min(stt[cv2.CC_STAT_WIDTH], stt[cv2.CC_STAT_HEIGHT])) for stt in valid_stats]
-                    if len(ratios_screen) < 5:
-                        image_shape_hint = "Insufficient clear objects / uncertain"
-                        shape_candidates = []
-                    else:
-                        median_ratio = float(np.median(ratios_screen))
-                        if median_ratio >= 1.8:
-                            image_shape_hint = "Elongated / rod-like pattern"
-                            shape_candidates = ["Escherichia coli", "Pseudomonas aeruginosa", "Bacillus subtilis", "Streptococcus pyogenes", "Enterococcus faecalis", "Klebsiella pneumoniae", "Bacillus anthracis", "Corynebacterium spp.", "Mycobacterium tuberculosis", "Shigella spp.", "Salmonella spp.", "Vibrio spp.", "Helicobacter pylori", "Brucella spp.", "Yersinia spp.", "Bordetella spp.", "Clostridium spp."]
-                        elif median_ratio <= 1.35:
-                            image_shape_hint = "Round / near-round pattern"
-                            shape_candidates = ["Staphylococcus aureus", "Streptococcus pyogenes", "Enterococcus faecalis", "Streptococcus pneumoniae", "Neisseria gonorrhoeae", "Neisseria meningitidis", "Candida albicans"]
-                        else:
-                            image_shape_hint = "Mixed / oval / uncertain pattern"
-                            shape_candidates = ["Candida albicans", "Vibrio spp.", "Helicobacter pylori", "Yersinia spp.", "Corynebacterium spp.", "Chlamydia spp."]
-                    st.write(f"**Detected broad shape pattern:** {image_shape_hint}")
-                    st.caption(f"Image-only screen: {len(valid_stats)} segmented components considered; foreground fraction {fg_fraction:.1%}. Thresholding is sensitive to stain, focus, scale, and background.")
-                    if shape_candidates:
-                        st.write("**Reference entries with broadly compatible shapes (not species identification):** " + ", ".join(shape_candidates))
-                    else:
-                        st.info("The image did not provide enough separable objects for a useful shape shortlist. Use the reference feature selectors and manual review.")
-                except Exception as screen_exc:
-                    st.warning(f"Automatic shape screen could not be completed: {screen_exc}")
-            else:
-                st.info("Add opencv-python-headless to enable the automatic shape screen. The reference database and manual observation workflow remain available.")
         except Exception as exc:
             st.error(f"Could not read this image: {exc}")
             image_data = None
@@ -1006,96 +1035,17 @@ elif page == "Microscopy & Morphology":
     st.divider()
     st.subheader("2. Record microscopy observations")
 
-    reference_names = [r["name"] for r in rows("SELECT name FROM organism_reference ORDER BY name")]
-    organism_options = reference_names + [
+    organism_options = [
+        "Staphylococcus aureus",
+        "Escherichia coli",
+        "Candida albicans",
+        "Bacillus subtilis",
+        "Pseudomonas aeruginosa",
+        "Enterococcus faecalis",
+        "Klebsiella pneumoniae",
         "Other / custom organism",
         "Unknown / unidentified organism",
     ]
-
-    st.subheader("Reference organism matching")
-    st.caption("The app compares recorded image observations with the built-in reference descriptions. Image shape can narrow the list, but cannot prove species identity.")
-    match_col1, match_col2, match_col3 = st.columns(3)
-    with match_col1:
-        match_morph = st.selectbox("Observed morphology for matching", ["Not sure", "Cocci", "Bacilli / rods", "Coccobacilli", "Curved / spiral rods", "Yeast / budding yeast", "Pseudohyphae / hyphae", "Spirochetes", "Pleomorphic rods", "Intracellular forms"], key="micro_match_morph")
-    with match_col2:
-        match_gram = st.selectbox("Observed stain / Gram result", ["Not assessed", "Gram-positive", "Gram-negative", "Acid-fast", "Special stain / dark-field", "Fungal stain", "Not applicable / unclear"], key="micro_match_gram")
-    with match_col3:
-        match_arrangement = st.selectbox("Observed arrangement", ["Not assessed", "Clusters", "Pairs / diplococci", "Chains", "Palisades / angular", "Single cells", "Chains or pairs", "Not applicable / unclear"], key="micro_match_arrangement")
-
-    def _ref_matches(ref):
-        morph_text = (ref.get("morphology") or "").lower()
-        arr_text = (ref.get("arrangement") or "").lower()
-        gram_text = (ref.get("gram_reaction") or "").lower()
-        score = 0
-        if match_morph != "Not sure":
-            tests = {
-                "Cocci": ["cocci"], "Bacilli / rods": ["rod", "bacill"],
-                "Coccobacilli": ["coccobacill"], "Curved / spiral rods": ["curved", "spiral", "comma"],
-                "Yeast / budding yeast": ["yeast"], "Pseudohyphae / hyphae": ["hyphae", "pseudohyphae"],
-                "Spirochetes": ["spirochete", "coiled"], "Pleomorphic rods": ["pleomorphic", "club-shaped"],
-                "Intracellular forms": ["intracellular"]
-            }
-            if any(t in morph_text for t in tests[match_morph]): score += 1
-            else: return False
-        if match_gram not in ("Not assessed", "Not applicable / unclear"):
-            if match_gram.lower() in gram_text or (match_gram == "Special stain / dark-field" and any(x in (ref.get("staining") or "").lower() for x in ["dark-field", "silver", "specialised"])): score += 1
-            else: return False
-        if match_arrangement not in ("Not assessed", "Not applicable / unclear"):
-            arr_terms = {
-                "Clusters":["cluster"], "Pairs / diplococci":["pairs", "diplococci"],
-                "Chains":["chains"], "Palisades / angular":["palisade", "v-shape", "angular"],
-                "Single cells":["single"], "Chains or pairs":["chains", "pairs"]
-            }
-            if any(t in arr_text for t in arr_terms[match_arrangement]): score += 1
-            else: return False
-        return True
-
-    matching_refs = [r for r in rows("SELECT * FROM organism_reference ORDER BY name") if _ref_matches(r)]
-    if match_morph == "Not sure" and match_gram == "Not assessed" and match_arrangement == "Not assessed":
-        st.info("Choose one or more observed features above to create a reference shortlist.")
-    elif matching_refs:
-        st.success(f"{len(matching_refs)} reference candidate(s) match the selected descriptive features. This is a shortlist, not an automated species diagnosis.")
-        st.dataframe(pd.DataFrame([{"Candidate":r["name"],"Morphology":r.get("morphology"),"Arrangement":r.get("arrangement"),"Staining":r.get("staining")} for r in matching_refs]), use_container_width=True, hide_index=True)
-    else:
-        st.warning("No reference entry matches all selected features. Recheck the observation or add a new organism below.")
-
-    with st.expander("Open complete organism reference database (25 built-in organisms + your additions)", expanded=False):
-        ref_rows = rows("SELECT * FROM organism_reference ORDER BY name")
-        ref_pick = st.selectbox("Choose an organism to view its reference profile", [r["name"] for r in ref_rows], key="micro_reference_profile_pick")
-        ref_profile = next(r for r in ref_rows if r["name"] == ref_pick)
-        st.markdown(f"**{ref_profile['name']}** · {ref_profile.get('broad_group') or 'Group not recorded'}")
-        st.write("**Morphology:** " + (ref_profile.get("morphology") or "Not recorded"))
-        st.write("**Cell arrangement:** " + (ref_profile.get("arrangement") or "Not recorded"))
-        st.write("**Staining:** " + (ref_profile.get("staining") or "Not recorded"))
-        st.write("**Gram / staining reaction:** " + (ref_profile.get("gram_reaction") or "Not recorded"))
-        st.write("**Observation notes:** " + (ref_profile.get("observation_notes") or "Not recorded"))
-        st.warning(ref_profile.get("limitations") or "Morphology is not species-confirmatory.")
-
-    with st.expander("Add a new organism to the reference database", expanded=False):
-        with st.form("micro_add_reference_form", clear_on_submit=True):
-            add_name = st.text_input("Organism name (species or genus)")
-            add_group = st.selectbox("Organism group", ["Bacterium", "Fungus", "Other / unknown"], key="micro_add_group")
-            add_morph = st.text_input("Typical morphology")
-            add_arr = st.text_input("Typical cell arrangement")
-            add_stain = st.text_area("Staining / imaging characteristics")
-            add_gram = st.text_input("Gram / staining reaction (or not applicable)")
-            add_notes = st.text_area("Observation notes / what to look for")
-            add_limits = st.text_area("Limitations / identification caution")
-            add_submit = st.form_submit_button("Add organism to reference database", type="primary")
-        if add_submit:
-            if not add_name.strip():
-                st.error("Enter an organism name.")
-            elif not add_morph.strip() or not add_stain.strip():
-                st.error("At minimum, enter morphology and staining information.")
-            else:
-                try:
-                    execute("""INSERT INTO organism_reference (name,broad_group,morphology,staining,notes,arrangement,gram_reaction,observation_notes,limitations,is_custom) VALUES (?,?,?,?,?,?,?,?,?,1)""",
-                        (add_name.strip(),add_group,add_morph.strip(),add_stain.strip(),add_limits.strip(),add_arr.strip(),add_gram.strip(),add_notes.strip(),add_limits.strip()))
-                    st.success(f"{add_name.strip()} added. It is now available in the microscopy organism selector.")
-                    st.rerun()
-                except sqlite3.IntegrityError:
-                    st.error("That organism is already in the reference database. Select it from the existing list instead.")
-
 
     with st.form("micro_form_corrected", clear_on_submit=True):
         sample_id = st.selectbox(
@@ -2134,68 +2084,118 @@ elif page == "AI Microbial Identification":
 
 # -------------------- VIRTUAL LABORATORY --------------------
 elif page == "Virtual Laboratory":
+    st.markdown("""<style> div[data-testid="stForm"] {background:linear-gradient(135deg,#ffffff 0%,#f2f8f7 100%); border:1px solid #d8e7e4; border-radius:18px; padding:18px;} div[data-testid="stVerticalBlockBorderWrapper"] {transition:box-shadow .22s ease, transform .22s ease;} div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow:0 8px 24px rgba(23,51,58,.08);} div[data-testid="stProgressBar"] > div > div {transition:width .35s ease;} </style>""", unsafe_allow_html=True)
     st.title("Virtual Laboratory")
-    st.write("A practical-skills learning environment with guided visual stages, decision checkpoints, instant correction and a scored completion report.")
-    st.info("These are educational simulations. Follow your institution's approved SOPs, biosafety rules and instructor supervision for any real laboratory work.")
-    lab_name = st.selectbox("Choose a simulation", list(LABS.keys()), key="virtual_lab_choice")
+    st.write("An interactive practical-skills simulator. Complete each practical decision first. After the final step, unlock the complete illustrated protocol with detailed explanations, purpose and importance for every stage.")
+    st.info("Educational simulations only. Real laboratory work must follow your institution's approved SOPs, biosafety requirements and trained supervision.")
+
+    lab_name = st.selectbox("Choose a practical simulation", list(LABS.keys()), key="virtual_lab_choice_v2")
     lab = LABS[lab_name]
-    st.markdown(f"### {lab_name}")
+    steps = lab["steps"]
+    total = len(steps)
+    key = "vl2_" + hashlib.sha1(lab_name.encode("utf-8")).hexdigest()[:12]
+    # Randomise answer-option order once per attempt. Keeping the shuffled lists
+    # in session state prevents options jumping around during Streamlit reruns.
+    shuffle_key = key + "_shuffled_choices"
+    if shuffle_key not in st.session_state:
+        shuffled_choices = {}
+        for step_index, step_item in enumerate(steps):
+            step_choices = list(step_item[2])
+            random.shuffle(step_choices)
+            shuffled_choices[str(step_index)] = step_choices
+        st.session_state[shuffle_key] = shuffled_choices
+    st.markdown(f"## {lab_name}")
     st.write(lab["intro"])
-    total = len(lab["steps"])
-    key = "vl_" + str(abs(hash(lab_name)))
+
     if st.session_state.get(key + "_done"):
-        st.success(f"Simulation completed · Score: {st.session_state.get(key + '_score', 0)}/{total*10}")
-        pct = round(100*st.session_state.get(key + "_score",0)/(total*10))
-        st.metric("Performance", f"{pct}%")
+        records = st.session_state.get(key + "_records", {})
+        score = sum(1 for item in records.values() if item.get("correct"))
+        pct = round(100 * score / total) if total else 0
+        st.success("All practical decisions completed. Your illustrated reference protocol is now unlocked.")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Correct decisions", f"{score}/{total}")
+        c2.metric("Performance", f"{pct}%")
+        c3.metric("Steps completed", f"{total}/{total}")
+        st.progress(1.0)
         if pct >= 90:
-            st.success("Excellent procedural understanding.")
+            st.success("Excellent procedural reasoning. Review the reference algorithm to consolidate the sequence.")
         elif pct >= 70:
-            st.info("Good progress. Review the steps where you lost marks.")
+            st.info("Good work. Compare your decisions with the illustrated protocol and revisit the steps you missed.")
         else:
-            st.warning("Review the explanations and repeat the simulation to improve your score.")
-        if st.button("Repeat simulation", key=key+"_repeat"):
-            for suffix in ("_done","_score","_index","_answers","_feedback"):
+            st.warning("Use the complete illustrated protocol below as a learning review, then repeat the simulation.")
+
+        st.markdown("# Correct illustrated algorithm")
+        st.caption("The complete illustrated protocol is revealed only after all practical decisions have been completed.")
+        for i, item in enumerate(steps):
+            stage, explanation, choices, purpose, importance = item
+            record = records.get(str(i), {})
+            with st.container(border=True):
+                st.markdown(f"### Step {i+1}. {stage}")
+                st.markdown(_lab_diagram(lab_name, stage, i+1, total), unsafe_allow_html=True)
+                st.markdown("#### Detailed explanation")
+                st.write(explanation)
+                a, b = st.columns(2)
+                with a:
+                    st.markdown("**Purpose of this step**")
+                    st.write(purpose)
+                with b:
+                    st.markdown("**Importance in the overall procedure**")
+                    st.write(importance)
+                st.markdown("**How to understand this stage**")
+                st.write(
+                    f"This stage belongs in the workflow because it supports the next part of the procedure: {purpose} "
+                    f"When reviewing the experiment, check that the decision is consistent with the stated objective and that its limitations are respected. {importance}"
+                )
+                selected = record.get("selected", "Not answered")
+                if selected == stage:
+                    st.success("Your decision: correct")
+                else:
+                    st.error("Your decision: incorrect")
+                    st.markdown(f"**Your choice:** {selected}")
+                    st.markdown(f"**Correct decision:** {stage}")
+        st.divider()
+        st.markdown("### Final learning summary")
+        st.write(lab.get("summary", "Review the sequence, controls, interpretation and limitations before applying concepts in supervised laboratory teaching."))
+        if st.button("Repeat this experiment", type="primary", key=key+"_repeat"):
+            for suffix in ("_done", "_index", "_records", "_shuffled_choices"):
                 st.session_state.pop(key+suffix, None)
             st.rerun()
     else:
         idx = int(st.session_state.get(key+"_index", 0))
-        score = int(st.session_state.get(key+"_score", 0))
-        answers = st.session_state.get(key+"_answers", {})
-        st.progress(idx/total)
-        st.caption(f"Checkpoint {idx+1} of {total} · Current score: {score}/{total*10}")
-        stage, explanation, choices = lab["steps"][idx]
-        st.markdown(_lab_diagram(lab_name, stage, idx+1, total), unsafe_allow_html=True)
-        st.markdown(f"#### {('What is the first stage?' if idx == 0 else 'What is the next correct stage?')}")
-        st.write("Choose the best answer to continue the simulated workflow.")
-        checked_key = key+f"_checked_{idx}"
-        selected = st.radio("Your choice", choices, key=key+f"_choice_{idx}", index=None,
-                            disabled=st.session_state.get(checked_key, False))
-        if st.button("Check my step", type="primary", key=key+f"_check_{idx}",
-                      disabled=(not selected or st.session_state.get(checked_key, False))):
-            correct = selected == stage
-            answers[str(idx)] = {"selected":selected,"correct":correct}
-            st.session_state[key+"_answers"] = answers
-            if correct:
-                st.session_state[key+"_score"] = score + 10
-            st.session_state[checked_key] = True
-            st.rerun()
-        if st.session_state.get(checked_key):
-            result = answers.get(str(idx), {})
-            if result.get("correct"):
-                st.success("Correct · +10 points")
-            else:
-                st.error("Not quite · 0 points for this checkpoint")
-                st.markdown(f"**Correct stage:** {stage}")
-            st.info(explanation)
-            if st.button("Finish simulation" if idx == total-1 else "Continue to next step", key=key+f"_next_{idx}"):
-                st.session_state.pop(checked_key, None)
-                if idx == total-1:
-                    st.session_state[key+"_done"] = True
+        records = st.session_state.get(key+"_records", {})
+        score = sum(1 for item in records.values() if item.get("correct"))
+        st.progress(idx / total)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Current step", f"{idx+1} / {total}")
+        c2.metric("Correct so far", f"{score}")
+        c3.metric("Reference protocol", "Locked 🔒")
+        stage, explanation, choices, purpose, importance = steps[idx]
+        with st.container(border=True):
+            st.markdown(f"### Decision {idx+1}: {lab_name}")
+            st.markdown(_lab_diagram(lab_name, "Decision checkpoint", idx+1, total), unsafe_allow_html=True)
+            st.markdown("#### Your practical task")
+            st.write(lab.get("challenges", [])[idx] if lab.get("challenges") else "Choose the best next decision for this stage of the simulated workflow.")
+            st.caption("The correct sequence, explanation and final algorithm remain hidden until you complete every step.")
+            with st.form(key=key+f"_form_{idx}"):
+                display_choices = st.session_state[shuffle_key][str(idx)]
+                selected = st.radio("Choose the best next action", display_choices, index=None, key=key+f"_choice_{idx}")
+                submitted = st.form_submit_button("Submit and continue", type="primary", use_container_width=True)
+            if submitted:
+                if not selected:
+                    st.error("Please select an answer before continuing.")
                 else:
-                    st.session_state[key+"_index"] = idx+1
-                st.rerun()
+                    records[str(idx)] = {"selected": selected, "correct": selected == stage}
+                    st.session_state[key+"_records"] = records
+                    if idx + 1 >= total:
+                        st.session_state[key+"_done"] = True
+                    else:
+                        st.session_state[key+"_index"] = idx + 1
+                    st.rerun()
+        st.caption("Choose the best action at each checkpoint. The correct sequence and detailed teaching explanations remain hidden until all steps are completed.")
+
     st.divider()
-    st.caption("Scoring: 10 points per correctly selected stage. Incorrect choices trigger immediate correction and explanation. Scores measure completion of this learning activity, not competency certification.")
+    st.caption("Learning assessment: one practical decision per step. After completion, the final review explains every stage of the correct sequence, including its purpose, importance and place in the overall workflow. This activity is formative and does not certify practical competency.")
+
 
 # -------------------- ASSESSMENT LAB --------------------
 elif page == "Assessment Lab":
