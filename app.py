@@ -93,7 +93,7 @@ def _table_exists(con, name):
 
 init_db()
 
-# Additive schema for MICRO-SCOPE360 learning, authentication and assessment.
+# Additive schema for MICROSCOPE360 learning, authentication and assessment.
 def init_platform_tables():
     with db() as con:
         con.executescript(""" CREATE TABLE IF NOT EXISTS platform_users ( username TEXT PRIMARY KEY COLLATE NOCASE, password_hash TEXT NOT NULL, salt TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('teacher','student')), display_name TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_questions ( id INTEGER PRIMARY KEY AUTOINCREMENT, qtype TEXT NOT NULL, category TEXT NOT NULL, prompt TEXT NOT NULL, options_json TEXT, correct_answer TEXT, explanation TEXT, points REAL NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_practicals ( id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, prompt TEXT NOT NULL, rubric_json TEXT, points REAL NOT NULL DEFAULT 10, active INTEGER NOT NULL DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP ); CREATE TABLE IF NOT EXISTS exam_attempts ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, exam_title TEXT NOT NULL, question_ids_json TEXT NOT NULL, practical_id INTEGER, answers_json TEXT, practical_answer TEXT, objective_score REAL DEFAULT 0, objective_max REAL DEFAULT 0, practical_score REAL, status TEXT DEFAULT 'submitted', started_at TEXT DEFAULT CURRENT_TIMESTAMP, submitted_at TEXT ); """)
@@ -271,7 +271,7 @@ page = st.sidebar.radio("Navigate", [
     "AI Laboratory", "AI Predictions", "AI Segmentation",
     "Biofilm Transport Simulation", "AI Model Management",
     "Data Management", "AI Microbial Identification",
-    "Virtual Laboratory", "Assessment Lab", "MICRO-SCOPE AI Assistant",
+    "Virtual Laboratory", "Assessment Lab", "MICROSCOPE AI Assistant",
     "About the Project"
 ])
 st.sidebar.divider()
@@ -1936,43 +1936,137 @@ elif page == "Assessment Lab":
                                 except sqlite3.IntegrityError:
                                     st.error("A ticket has already been submitted for this midterm.")
 
-# -------------------- MICRO-SCOPE AI ASSISTANT --------------------
-elif page == "MICRO-SCOPE AI Assistant":
-    st.title("MICRO-SCOPE AI Assistant")
-    st.write("Optional Gemini-powered study and research assistant. The platform's measurements remain calculated by the app; Gemini can help explain and organise results.")
-    st.warning("Do not submit identifiable patient information, confidential student records, unpublished sensitive research data or API keys. Check the provider's current data terms before sending research images.")
-    api_key = ""
+# -------------------- MICROSCOPE AI ASSISTANT --------------------
+elif page == "MICROSCOPE AI Assistant":
+    st.title("MICROSCOPE AI Assistant")
+    st.write("AI-powered study and research assistant with Gemini and Groq options. The platform's measurements remain calculated by the app; AI providers can help explain and organise results.")
+    st.warning("Do not submit identifiable patient information, confidential student records, unpublished sensitive research data or API keys. Check each provider's current data terms before sending research images or data.")
+
+    gemini_api_key = ""
+    groq_api_key = ""
     try:
-        api_key = st.secrets.get("GEMINI_API_KEY", "")
+        gemini_api_key = st.secrets.get("GEMINI_API_KEY", "")
+        groq_api_key = st.secrets.get("GROQ_API_KEY", "")
     except Exception:
         pass
-    if not api_key:
-        st.info("Gemini is not connected yet. Add GEMINI_API_KEY to Streamlit Cloud → App settings → Secrets to enable it.")
-        st.code('GEMINI_API_KEY = "YOUR_PRIVATE_API_KEY"')
+
+    if not gemini_api_key and not groq_api_key:
+        st.info("No AI provider is connected yet. Add GEMINI_API_KEY and/or GROQ_API_KEY in Streamlit Cloud → App settings → Secrets.")
+        st.code('GEMINI_API_KEY = "YOUR_PRIVATE_GEMINI_KEY"\nGROQ_API_KEY = "YOUR_PRIVATE_GROQ_KEY"')
     else:
-        question = st.text_area("Ask about microbiology, microscopy, Crystal Violet measurements, PCR concepts, Ouchterlony interpretation or your research data.")
-        uploaded = st.file_uploader("Optional image (microscopy or Crystal Violet)", type=["png","jpg","jpeg"], key="gemini_image")
-        if st.button("Ask MICRO-SCOPE AI", type="primary", disabled=not question.strip()):
-            try:
-                from google import genai
-                client = genai.Client(api_key=api_key)
-                prompt = (
-                    "You are the educational assistant inside MICRO-SCOPE360. Be scientifically cautious. "
-                    "Do not diagnose or identify organisms from morphology alone. Do not infer cell viability "
-                    "from Crystal Violet staining. Distinguish measured values from hypotheses. "
-                    "For lab simulations, keep explanations conceptual and non-operational. User question: " + question
-                )
-                if uploaded:
-                    from PIL import Image as PILImage
-                    image_obj = PILImage.open(BytesIO(uploaded.getvalue()))
-                    response = client.models.generate_content(model="gemini-3.8-flash", contents=[prompt,image_obj])
+        available = []
+        if gemini_api_key:
+            available.append("Gemini")
+        if groq_api_key:
+            available.append("Groq")
+
+        if len(available) == 2:
+            provider_choice = st.selectbox(
+                "AI provider",
+                ["Automatic (Gemini → Groq)", "Gemini only", "Groq only"],
+                help="Automatic mode tries Gemini first and uses Groq for text-only questions if Gemini is unavailable or its quota is exhausted."
+            )
+        elif gemini_api_key:
+            provider_choice = "Gemini only"
+            st.caption("Connected provider: Gemini")
+        else:
+            provider_choice = "Groq only"
+            st.caption("Connected provider: Groq")
+
+        question = st.text_area(
+            "Ask about microbiology, microscopy, Crystal Violet measurements, PCR concepts, Ouchterlony interpretation or your research data.",
+            key="micro_scope_ai_question"
+        )
+        uploaded = st.file_uploader(
+            "Optional image (microscopy or Crystal Violet). Image questions require Gemini.",
+            type=["png", "jpg", "jpeg"],
+            key="micro_scope_ai_image"
+        )
+
+        if st.button("Ask MICROSCOPE AI", type="primary", disabled=not question.strip()):
+            prompt = (
+                "You are the educational assistant inside MICROSCOPE360. Be scientifically cautious. "
+                "Do not diagnose or identify organisms from morphology alone. Do not infer cell viability "
+                "from Crystal Violet staining. Distinguish measured values from hypotheses. "
+                "For lab simulations, keep explanations conceptual and non-operational. User question: " + question.strip()
+            )
+            tried = []
+            answer = None
+            errors = []
+
+            use_gemini_first = provider_choice in ("Automatic (Gemini → Groq)", "Gemini only")
+            use_groq = provider_choice in ("Automatic (Gemini → Groq)", "Groq only")
+
+            if use_gemini_first:
+                if not gemini_api_key:
+                    errors.append("Gemini is selected, but GEMINI_API_KEY is not configured.")
                 else:
-                    response = client.models.generate_content(model="gemini-3.8-flash", contents=prompt)
-                st.markdown(response.text or "The model returned no text.")
-            except ImportError:
-                st.error("Gemini SDK is not installed. Add google-genai to requirements.txt and redeploy.")
-            except Exception as exc:
-                st.error(f"Gemini request failed: {exc}")
+                    tried.append("Gemini")
+                    try:
+                        from google import genai
+                        client = genai.Client(api_key=gemini_api_key)
+                        if uploaded is not None:
+                            image_obj = Image.open(BytesIO(uploaded.getvalue()))
+                            response = client.models.generate_content(
+                                model="gemini-3.8-flash",
+                                contents=[prompt, image_obj]
+                            )
+                        else:
+                            response = client.models.generate_content(
+                                model="gemini-3.8-flash",
+                                contents=prompt
+                            )
+                        answer = response.text or "The model returned no text."
+                    except ImportError:
+                        errors.append("Gemini SDK is not installed. Check google-genai in requirements.txt and redeploy.")
+                    except Exception as exc:
+                        # Keep credentials and full provider diagnostics out of the public app UI.
+                        errors.append(f"Gemini was unavailable ({type(exc).__name__}).")
+
+            if answer is None and use_groq:
+                if uploaded is not None:
+                    errors.append("Groq text fallback cannot analyse an uploaded image. Retry with Gemini when it is available, or remove the image for a text-only question.")
+                elif not groq_api_key:
+                    errors.append("Groq fallback is not configured. Add GROQ_API_KEY in Streamlit Secrets.")
+                else:
+                    tried.append("Groq")
+                    try:
+                        from groq import Groq
+                        groq_client = Groq(api_key=groq_api_key)
+                        completion = groq_client.chat.completions.create(
+                            model="llama-3.3-70b-versatile",
+                            messages=[
+                                {
+                                    "role": "system",
+                                    "content": (
+                                        "You are the educational assistant inside MICROSCOPE360. Be scientifically cautious. "
+                                        "Do not diagnose or identify organisms from morphology alone. Do not infer cell viability "
+                                        "from Crystal Violet staining. Distinguish measured values from hypotheses. "
+                                        "For lab simulations, keep explanations conceptual and non-operational."
+                                    )
+                                },
+                                {"role": "user", "content": question.strip()}
+                            ],
+                            temperature=0.3,
+                            max_completion_tokens=1200
+                        )
+                        answer = completion.choices[0].message.content or "The model returned no text."
+                    except ImportError:
+                        errors.append("Groq SDK is not installed. Check groq in requirements.txt and redeploy.")
+                    except Exception as exc:
+                        errors.append(f"Groq was unavailable ({type(exc).__name__}).")
+
+            if answer is not None:
+                if len(tried) > 1 or (tried and tried[-1] == "Groq" and provider_choice.startswith("Automatic")):
+                    st.info(f"Response provider: {tried[-1]}")
+                else:
+                    st.caption(f"Response provider: {tried[-1] if tried else 'AI'}")
+                st.markdown(answer)
+            else:
+                for message in errors:
+                    st.error(message)
+                if provider_choice.startswith("Automatic") and not uploaded:
+                    st.info("Automatic mode tried the configured providers. If both are unavailable, check their service status, model access and usage limits.")
 
 # -------------------- ABOUT --------------------
 elif page == "About the Project":
@@ -1983,3 +2077,4 @@ elif page == "About the Project":
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICROSCOPE360 · Integrated microbiology, research, AI and learning platform")
+    
