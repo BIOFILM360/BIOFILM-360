@@ -479,6 +479,240 @@ _ORGANISM_ALIASES = {
     "candida": "Candida spp.", "aspergillus": "Aspergillus spp.",
 }
 
+
+# Organism phenotype profiles are used only to construct a transparent morphology
+# differential. They are not a trained classifier and are never treated as diagnosis.
+ORGANISM_PROFILES = {
+    "Staphylococcus aureus": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"clusters","morphology":"Cocci, commonly in irregular clusters","information":"A Gram-positive coccus associated with skin and mucosal colonisation and capable of biofilm formation. Species confirmation requires validated laboratory identification."},
+    "Staphylococcus epidermidis": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"clusters","morphology":"Cocci, often in clusters","information":"A coagulase-negative staphylococcus and common skin commensal; it can form biofilms on medical-device surfaces. Morphology does not distinguish it from other staphylococci."},
+    "Streptococcus pneumoniae": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"pairs / diplococci","morphology":"Lancet-shaped diplococci, sometimes short chains","information":"A Gram-positive, encapsulated diplococcus. Other streptococci can overlap in smear appearance; confirm with validated tests."},
+    "Streptococcus pyogenes": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"chains","morphology":"Cocci in chains or pairs","information":"A beta-haemolytic group A streptococcus. Cell shape and Gram reaction are not species-specific."},
+    "Streptococcus spp.": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"chains","morphology":"Cocci in chains or pairs","information":"Streptococci are Gram-positive cocci commonly arranged in chains or pairs. Genus and species confirmation need additional tests."},
+    "Enterococcus faecalis": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"pairs / diplococci","morphology":"Cocci in pairs or short chains","information":"A Gram-positive coccus that may occur in pairs or short chains. It overlaps morphologically with streptococci."},
+    "Neisseria gonorrhoeae": {"group":"Bacterium","shape":"cocci","gram":"Gram-negative","arrangement":"pairs / diplococci","morphology":"Kidney-shaped Gram-negative diplococci","information":"A Neisseria species. A diplococcal appearance is not sufficient for species identification; specimen context and validated confirmatory testing are essential."},
+    "Neisseria meningitidis": {"group":"Bacterium","shape":"cocci","gram":"Gram-negative","arrangement":"pairs / diplococci","morphology":"Gram-negative diplococci, sometimes intracellular in clinical specimens","information":"A Neisseria species whose morphology overlaps with other Gram-negative diplococci. Species identity requires confirmatory testing."},
+    "Escherichia coli": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Short Gram-negative rods, usually singly","information":"A Gram-negative bacillus. Its basic morphology is shared by many Enterobacterales and other Gram-negative rods."},
+    "Klebsiella pneumoniae": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Short, plump Gram-negative rods, usually singly or in pairs","information":"A Gram-negative bacillus that may appear encapsulated. Morphology alone cannot distinguish it from related organisms."},
+    "Pseudomonas aeruginosa": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Slender Gram-negative rods, usually singly","information":"A non-fermenting Gram-negative bacillus. Species identification requires validated biochemical or molecular methods."},
+    "Acinetobacter baumannii": {"group":"Bacterium","shape":"coccobacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Short plump rods / coccobacilli, often paired","information":"A Gram-negative coccobacillus. It can be difficult to distinguish morphologically from other short Gram-negative rods."},
+    "Bacillus subtilis": {"group":"Bacterium","shape":"bacilli","gram":"Gram-positive","arrangement":"chains","morphology":"Large Gram-positive rods, sometimes in chains; spores may be present","information":"A Gram-positive rod-forming bacterium. Spore appearance and culture characteristics may assist description but do not alone establish species."},
+    "Bacillus spp.": {"group":"Bacterium","shape":"bacilli","gram":"Gram-positive","arrangement":"chains","morphology":"Large Gram-positive rods, sometimes in chains","information":"Bacillus species are Gram-positive rods; some form endospores. Genus and species require further testing."},
+    "Listeria monocytogenes": {"group":"Bacterium","shape":"bacilli","gram":"Gram-positive","arrangement":"single cells","morphology":"Small Gram-positive rods, sometimes in short chains","information":"A small Gram-positive rod. It may be confused with other short rods in stained smears."},
+    "Corynebacterium spp.": {"group":"Bacterium","shape":"bacilli","gram":"Gram-positive","arrangement":"palisades","morphology":"Pleomorphic rods, often in palisades or angular arrangements","information":"Corynebacteria are pleomorphic Gram-positive rods. Arrangement can be suggestive but not definitive."},
+    "Mycobacterium tuberculosis": {"group":"Bacterium","shape":"bacilli","gram":"Acid-fast / special stain","arrangement":"single cells","morphology":"Slender acid-fast bacilli; often beaded","information":"An acid-fast bacillus. Ziehl–Neelsen or fluorescent staining and validated molecular / culture methods are required; ordinary Gram stain is not an appropriate identification method."},
+    "Salmonella enterica": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Gram-negative rods, usually singly","information":"A Gram-negative bacillus. Morphology overlaps with many enteric bacteria."},
+    "Shigella spp.": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Short Gram-negative rods, usually singly","information":"A Gram-negative enteric bacillus. Species identification requires validated laboratory methods."},
+    "Proteus mirabilis": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Gram-negative rods, usually singly","information":"A Gram-negative bacillus. Its morphology is not distinguishable from several other Gram-negative rods."},
+    "Vibrio cholerae": {"group":"Bacterium","shape":"curved bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Curved or comma-shaped Gram-negative rods","information":"A curved Gram-negative bacillus. Curvature is a descriptive clue, not species confirmation."},
+    "Candida albicans": {"group":"Fungus / yeast","shape":"yeast","gram":"Not a Gram stain","arrangement":"budding yeast","morphology":"Budding yeast cells; may form pseudohyphae and true hyphae","information":"A yeast that can show budding cells, pseudohyphae and hyphae depending on conditions. It is a fungus, not a bacterium."},
+    "Candida spp.": {"group":"Fungus / yeast","shape":"yeast","gram":"Not a Gram stain","arrangement":"budding yeast","morphology":"Budding yeast; some species form pseudohyphae or hyphae","information":"Candida species are yeasts with overlapping microscopic appearances. Species-level identification requires additional methods."},
+    "Aspergillus spp.": {"group":"Fungus / yeast","shape":"hyphae","gram":"Not a Gram stain","arrangement":"hyphae","morphology":"Septate hyphae with characteristic branching in suitable preparations","information":"A mould genus. Hyphal morphology may support a broad fungal differential but cannot establish species alone."},
+    "Micrococcus luteus": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"tetrads / packets","morphology":"Gram-positive cocci commonly in tetrads or packets","information":"A Gram-positive coccus. Tetrad arrangement can be suggestive but overlaps with other cocci."},
+    "Lactobacillus spp.": {"group":"Bacterium","shape":"bacilli","gram":"Gram-positive","arrangement":"chains","morphology":"Gram-positive rods, sometimes in chains","information":"Lactobacilli are Gram-positive rods with variable length and arrangement; morphology alone is not genus confirmation."},
+    "Clostridium spp.": {"group":"Bacterium","shape":"bacilli","gram":"Gram-positive","arrangement":"single cells","morphology":"Gram-positive rods; endospores may be visible in suitable preparations","information":"Clostridia are anaerobic spore-forming rods. A smear appearance alone cannot establish genus or species."},
+    "Haemophilus influenzae": {"group":"Bacterium","shape":"coccobacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Small pleomorphic Gram-negative coccobacilli","information":"A small Gram-negative coccobacillus. It can be difficult to distinguish from other short Gram-negative organisms by microscopy alone."},
+    "Moraxella catarrhalis": {"group":"Bacterium","shape":"cocci","gram":"Gram-negative","arrangement":"pairs / diplococci","morphology":"Gram-negative diplococci, sometimes in short groups","information":"A Gram-negative diplococcus; its appearance overlaps with Neisseria and other diplococci."},
+    "Campylobacter jejuni": {"group":"Bacterium","shape":"curved bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Curved, comma-shaped or gull-wing Gram-negative rods","information":"A curved Gram-negative bacillus. Shape can support a broad differential but is not species confirmation."},
+    "Helicobacter pylori": {"group":"Bacterium","shape":"curved bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Curved or spiral Gram-negative rods","information":"A curved Gram-negative organism. Identification requires appropriate specimen and validated testing."},
+    "Bordetella pertussis": {"group":"Bacterium","shape":"coccobacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Small Gram-negative coccobacilli","information":"A small Gram-negative coccobacillus. Microscopic appearance is not sufficiently specific for identification."},
+    "Yersinia enterocolitica": {"group":"Bacterium","shape":"bacilli","gram":"Gram-negative","arrangement":"single cells","morphology":"Short Gram-negative rods / coccobacilli","information":"A Gram-negative enteric bacillus with overlapping morphology among related organisms."},
+    "Streptococcus agalactiae": {"group":"Bacterium","shape":"cocci","gram":"Gram-positive","arrangement":"chains","morphology":"Gram-positive cocci in chains or pairs","information":"A group B streptococcus. Morphology is shared with other streptococci and cannot identify species."},
+}
+
+# Extend aliases for the organisms represented in the project's curated dataset.
+_ORGANISM_ALIASES.update({
+    "staphylococcus epidermidis":"Staphylococcus epidermidis", "s epidermidis":"Staphylococcus epidermidis",
+    "streptococcus pneumoniae":"Streptococcus pneumoniae", "pneumococcus":"Streptococcus pneumoniae", "pneumococci":"Streptococcus pneumoniae",
+    "streptococcus pyogenes":"Streptococcus pyogenes", "enterococcus faecalis":"Enterococcus faecalis", "enterococcus":"Enterococcus faecalis",
+    "neisseria gonorrhoeae":"Neisseria gonorrhoeae", "gonococcus":"Neisseria gonorrhoeae", "gonococci":"Neisseria gonorrhoeae",
+    "neisseria meningitidis":"Neisseria meningitidis", "meningococcus":"Neisseria meningitidis", "meningococci":"Neisseria meningitidis",
+    "acinetobacter baumannii":"Acinetobacter baumannii", "acinetobacter":"Acinetobacter baumannii",
+    "corynebacterium":"Corynebacterium spp.", "corynebacteria":"Corynebacterium spp.",
+    "mycobacterium tuberculosis":"Mycobacterium tuberculosis", "mycobacterium":"Mycobacterium tuberculosis", "tuberculosis":"Mycobacterium tuberculosis",
+    "klebsiella pneumoniae":"Klebsiella pneumoniae", "klebsiella":"Klebsiella pneumoniae",
+    "salmonella enterica":"Salmonella enterica", "salmonella":"Salmonella enterica",
+    "shigella flexneri":"Shigella spp.", "shigella":"Shigella spp.",
+    "vibrio cholerae":"Vibrio cholerae", "vibrio":"Vibrio cholerae",
+    "proteus mirabilis":"Proteus mirabilis", "proteus":"Proteus mirabilis",
+    "listeria monocytogenes":"Listeria monocytogenes", "listeria":"Listeria monocytogenes",
+    "bacillus subtilis":"Bacillus subtilis", "bacillus":"Bacillus spp.",
+    "micrococcus luteus":"Micrococcus luteus", "micrococcus":"Micrococcus luteus",
+    "lactobacillus":"Lactobacillus spp.", "lactobacilli":"Lactobacillus spp.",
+    "clostridium":"Clostridium spp.", "clostridia":"Clostridium spp.",
+    "haemophilus influenzae":"Haemophilus influenzae", "haemophilus":"Haemophilus influenzae",
+    "moraxella catarrhalis":"Moraxella catarrhalis", "moraxella":"Moraxella catarrhalis",
+    "campylobacter jejuni":"Campylobacter jejuni", "campylobacter":"Campylobacter jejuni",
+    "helicobacter pylori":"Helicobacter pylori", "helicobacter":"Helicobacter pylori",
+    "bordetella pertussis":"Bordetella pertussis", "bordetella":"Bordetella pertussis",
+    "yersinia enterocolitica":"Yersinia enterocolitica", "yersinia":"Yersinia enterocolitica",
+    "streptococcus agalactiae":"Streptococcus agalactiae",
+    "candida albicans":"Candida albicans", "candida":"Candida spp.", "aspergillus":"Aspergillus spp.",
+})
+
+def extract_cell_morphology(image_bytes):
+    """Extract coarse shape descriptors from a stained field; not species recognition."""
+    with Image.open(BytesIO(image_bytes)) as im:
+        im=ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail((900,900))
+        rgb=np.asarray(im)
+    gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY) if OPENCV_AVAILABLE else np.asarray(Image.fromarray(rgb).convert("L"))
+    if not OPENCV_AVAILABLE:
+        return {"shape_label":"Unavailable (OpenCV required)","object_count":0,"quality_label":"Not assessed","round_fraction":0.0,"rod_fraction":0.0,"median_aspect":0.0,"median_circularity":0.0,"vector":None,"mask":None}
+    blurred=cv2.GaussianBlur(gray,(3,3),0)
+    _,a=cv2.threshold(blurred,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
+    _,b=cv2.threshold(blurred,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+    # Choose the polarity with a plausible foreground fraction, avoiding near-empty/full masks.
+    choices=[a,b]
+    plausible=[m for m in choices if 0.005 < float(np.mean(m>0)) < 0.45]
+    mask=plausible[0] if plausible else min(choices,key=lambda m:abs(float(np.mean(m>0))-0.12))
+    kernel=np.ones((3,3),np.uint8)
+    mask=cv2.morphologyEx(mask,cv2.MORPH_OPEN,kernel,iterations=1)
+    n,lab,stats,_=cv2.connectedComponentsWithStats(mask,8)
+    min_area=max(5,int(mask.size*0.000003)); max_area=max(min_area+1,int(mask.size*0.01))
+    aspects=[]; circs=[]; areas=[]
+    for i in range(1,n):
+        x,y,w,h,area=[int(v) for v in stats[i]]
+        if min_area<=area<=max_area:
+            aspect=max(w,h)/max(1,min(w,h))
+            comp=(lab[y:y+h,x:x+w]==i).astype(np.uint8)*255
+            contours,_=cv2.findContours(comp,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+            perimeter=cv2.arcLength(contours[0],True) if contours else 0
+            circularity=min(1.0,(4*np.pi*area/(perimeter*perimeter))) if perimeter>0 else 0.0
+            aspects.append(float(aspect)); circs.append(float(circularity)); areas.append(float(area/mask.size))
+    count=len(aspects)
+    if count:
+        round_fraction=float(np.mean(np.asarray(aspects)<1.45))
+        rod_fraction=float(np.mean(np.asarray(aspects)>=1.70))
+        median_aspect=float(np.median(aspects)); median_circularity=float(np.median(circs))
+        if round_fraction>=0.60: label="Cocci / round-cell predominant"
+        elif rod_fraction>=0.55: label="Bacilli / rod-like predominant"
+        elif median_aspect>=1.45: label="Mixed / oval / elongated objects"
+        else: label="Indeterminate cell shapes"
+        quality="Usable segmentation" if count>=15 else "Limited segmented objects"
+        density=min(1.0,count/500.0)
+    else:
+        round_fraction=rod_fraction=median_aspect=median_circularity=density=0.0
+        label="Indeterminate — insufficient segmented objects"
+        quality="Low segmentation yield"
+    vector=np.asarray([round_fraction,rod_fraction,median_aspect/4.0,median_circularity,density,float(np.std(gray))/255.0],dtype=np.float32)
+    return {"shape_label":label,"object_count":count,"quality_label":quality,"round_fraction":round_fraction,"rod_fraction":rod_fraction,"median_aspect":median_aspect,"median_circularity":median_circularity,"vector":vector.tolist(),"mask":mask}
+
+def _cloud_manifest_labels(inventory,s3,bucket):
+    """Read an uploaded review CSV when present so organism labels need not be encoded in paths."""
+    manifest=next((r for r in inventory if r["key"].lower().endswith("image_classification_review_labeled.csv") or "classification_review_labeled" in r["key"].lower()),None)
+    if not manifest or manifest["size"]>25*1024*1024:
+        return {}
+    try:
+        payload=s3.get_object(Bucket=bucket,Key=manifest["key"])["Body"].read().decode("utf-8-sig",errors="replace")
+        reader=csv.DictReader(StringIO(payload))
+        if not reader.fieldnames: return {}
+        fields={x.lower().strip():x for x in reader.fieldnames}
+        path_field=next((fields[x] for x in ("relative_path","image_path","filepath","file_path","path","filename","file","image") if x in fields),None)
+        label_field=next((fields[x] for x in ("organism_label","organism","organism_class","class_name","class","label","species") if x in fields),None)
+        if not path_field or not label_field: return {}
+        labels={}
+        for row in reader:
+            raw_path=(row.get(path_field) or "").strip().replace("\\","/").lstrip("./")
+            raw_label=(row.get(label_field) or "").strip()
+            if not raw_path or not raw_label: continue
+            canonical=organism_from_cloud_key(raw_label) or raw_label
+            labels[raw_path.lower()]=canonical
+            labels[Path(raw_path).name.lower()]=canonical
+        return labels
+    except Exception:
+        return {}
+
+@st.cache_data(ttl=3600,show_spinner=False)
+def get_cloud_morphology_reference_index():
+    """Fetch a balanced, bounded reference sample per labelled organism class."""
+    cfg=st.secrets["hf_s3"]
+    s3=cloud_s3_client()
+    inventory=get_cloud_inventory()
+    manifest_labels=_cloud_manifest_labels(inventory,s3,cfg["bucket_name"])
+    labelled={}
+    for rec in inventory:
+        key=rec["key"]
+        low=key.lower()
+        if not rec["image"] or rec["size"]>2*1024*1024:
+            continue
+        # Exclude Crystal Violet and biofilm/confocal fields from bacterial cell morphology references.
+        if any(token in low for token in ("crystal_violet","crystal-violet","crystal violet","crystalviolet","biofilm","confocal","cv_images","cv-images")):
+            continue
+        organism=manifest_labels.get(key.lower()) or manifest_labels.get(Path(key).name.lower()) or organism_from_cloud_key(key)
+        if organism:
+            labelled.setdefault(organism,[]).append(rec)
+    output=[]
+    max_per_class=5
+    for organism,items in sorted(labelled.items()):
+        items=sorted(items,key=lambda x:x["key"])
+        if len(items)>max_per_class:
+            idx=np.linspace(0,len(items)-1,max_per_class,dtype=int)
+            items=[items[int(i)] for i in idx]
+        for rec in items:
+            try:
+                body=s3.get_object(Bucket=cfg["bucket_name"],Key=rec["key"])["Body"].read()
+                feat=extract_cell_morphology(body)
+                if feat.get("vector") is not None and feat["object_count"]>=5:
+                    output.append({"organism":organism,"vector":feat["vector"],"shape_label":feat["shape_label"]})
+            except Exception:
+                continue
+    return output,sorted(labelled.keys())
+
+def _morphology_compatible(profile,group,gram,arrangement,observed_shape):
+    if group=="Bacterium" and profile["group"]!="Bacterium": return False
+    if group=="Fungus / yeast" and profile["group"]!="Fungus / yeast": return False
+    if gram in ("Gram-positive","Gram-negative","Acid-fast / special stain") and profile["gram"]!=gram: return False
+    if gram=="Not a Gram stain" and profile["group"]=="Bacterium": return False
+    # Use the uploaded image's measured shape as a filter, but keep mixed/poor fields open.
+    if group!="Fungus / yeast":
+        pshape=profile.get("shape","")
+        if "Cocci" in observed_shape and pshape not in ("cocci",): return False
+        if "Bacilli" in observed_shape and pshape not in ("bacilli","coccobacilli","curved bacilli"): return False
+        if "round-cell" in observed_shape and pshape not in ("cocci",): return False
+    if arrangement!="Not specified":
+        p=profile["arrangement"].lower()
+        a=arrangement.lower()
+        aliases={"pairs / diplococci":"pairs / diplococci","single cells":"single cells","clusters":"clusters","chains":"chains","tetrads / packets":"tetrads / packets","budding yeast":"budding yeast","pseudohyphae":"pseudohyphae","hyphae":"hyphae"}
+        target=aliases.get(a,a)
+        if target in ("pairs / diplococci","single cells","clusters","chains","tetrads / packets") and p not in (target,"variable"):
+            # Pairs and short chains can overlap in several coccal genera.
+            if not (target=="chains" and p=="pairs / diplococci") and not (target=="pairs / diplococci" and p=="chains"):
+                return False
+        if target in ("budding yeast","pseudohyphae","hyphae") and profile["group"]!="Fungus / yeast": return False
+    return True
+
+def compare_morphology_to_cloud(upload_bytes,group,gram,arrangement):
+    try:
+        refs,cloud_classes=get_cloud_morphology_reference_index()
+    except Exception as exc:
+        return {"error":f"Could not read the private cloud reference index ({type(exc).__name__}). Check the storage connection and try again.","class_count":0,"reference_class_count":0,"reference_image_count":0,"candidates":[],"candidate_names":[],"unprofiled_classes":[],"warnings":[]}
+    query=extract_cell_morphology(upload_bytes)
+    if query["vector"] is None:
+        return {"error":"OpenCV is unavailable, so morphology comparison cannot run. Add opencv-python-headless to requirements.txt.","class_count":len(cloud_classes),"reference_class_count":0,"reference_image_count":0,"candidates":[],"candidate_names":[],"unprofiled_classes":[],"warnings":[]}
+    if query["object_count"]<5:
+        return {"error":"The uploaded image did not produce enough separable objects for a meaningful morphology comparison. Try a sharper, higher-contrast field.","class_count":len(cloud_classes),"reference_class_count":len({r['organism'] for r in refs}),"reference_image_count":len(refs),"candidates":[],"candidate_names":[],"unprofiled_classes":[],"warnings":[]}
+    q=np.asarray(query["vector"],dtype=np.float32)
+    grouped={}
+    for ref in refs:
+        grouped.setdefault(ref["organism"],[]).append(np.asarray(ref["vector"],dtype=np.float32))
+    candidates=[]
+    unprofiled=[]
+    for name in cloud_classes:
+        profile=ORGANISM_PROFILES.get(name)
+        if not profile:
+            unprofiled.append(name); continue
+        if not _morphology_compatible(profile,group,gram,arrangement,query["shape_label"]):
+            continue
+        if name not in grouped:
+            continue
+        distances=[float(np.linalg.norm(q-v)) for v in grouped[name]]
+        distance=float(np.median(distances))
+        candidates.append({"name":name,"distance":distance,"fit":"Closer morphology alignment" if distance<=0.35 else "Partial morphology alignment" if distance<=0.70 else "Weak morphology alignment","morphology":profile["morphology"],"gram":profile["gram"],"arrangement":profile["arrangement"],"reason":f"The class is present in the cloud dataset and is compatible with the selected slide observations. Its reference morphology profile was compared with the uploaded image ({len(grouped[name])} reference images).","information":profile["information"]})
+    candidates.sort(key=lambda x:x["distance"])
+    # Do not show raw numeric similarity or pretend it is a probability.
+    candidates=candidates[:8]
+    return {"class_count":len(cloud_classes),"reference_class_count":len(grouped),"reference_image_count":len(refs),"candidates":candidates,"candidate_names":[x["name"] for x in candidates],"unprofiled_classes":unprofiled,"warnings":["The morphology profile is based on automated segmentation of image objects. Dense fields, debris, stain precipitate and low resolution can distort the measurements.","Cloud folders without a recognised organism label are not silently assigned to an organism. Review the cloud folder labels if classes are missing."]}
+
 def _normalise_path_text(value):
     return " ".join(str(value).lower().replace("_", " ").replace("-", " ").replace(".", " ").split())
 
@@ -903,127 +1137,96 @@ elif page == "Crystal Violet Analysis":
 
 # -------------------- MICROSCOPY & MORPHOLOGY --------------------
 elif page == "Microscopy & Morphology":
-    st.title("Microscopy & Morphology · Organism Differential")
-    st.write("Upload a stained microscopy image. The module extracts basic visual descriptors, compares it with a cached sample of microscopy images in your private cloud dataset, and reports organism candidates rather than a gallery of matching filenames.")
-    st.warning("Image similarity and morphology are screening evidence only. Morphology and Gram reaction cannot independently confirm genus or species; confirm with validated laboratory methods.")
+    st.title("Microscopy & Morphology · Dataset-wide organism differential")
+    st.write("Upload a microscopy image to describe its visible cell morphology and compare its morphology profile with labelled organism classes represented in the private cloud dataset.")
+    st.warning("This is a non-AI research screening tool. It cannot confirm an organism or replace culture, biochemical, molecular or other validated identification methods. Gram reaction and arrangement must be checked against the stained slide.")
+
     with db() as con:
         existing_micro_cols={r[1] for r in con.execute("PRAGMA table_info(microscopy)").fetchall()}
         if "organism_group" not in existing_micro_cols:
             con.execute("ALTER TABLE microscopy ADD COLUMN organism_group TEXT")
-    uploaded=st.file_uploader("Upload stained microscopy image",type=["jpg","jpeg","png","tif","tiff"],key="morph_cloud_upload")
+
+    uploaded=st.file_uploader("Upload stained microscopy image",type=["jpg","jpeg","png","tif","tiff","bmp"],key="morph_dataset_upload_v3")
     if uploaded:
         raw=uploaded.getvalue()
         try:
             im=ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
             arr=np.asarray(im)
             st.image(im,caption=f"Uploaded image · {im.width:,} × {im.height:,} px",use_container_width=True)
+
+            # The image-derived descriptor is computed from the uploaded image.
+            morphology=extract_cell_morphology(raw)
             st.subheader("1 · Image-derived morphology")
-            organism_group=st.selectbox("Organism group",["Bacterium","Fungus / yeast","Unknown"],key="morph_group_updated")
-            gram=st.selectbox("Gram-stain interpretation (select from the slide)",["Not specified","Gram-positive","Gram-negative","Acid-fast / special stain","Not a Gram stain"],key="morph_gram_updated")
-            arrangement=st.selectbox("Observed arrangement",["Not specified","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable"],key="morph_arrangement_updated")
-            if OPENCV_AVAILABLE:
-                gray=cv2.cvtColor(arr,cv2.COLOR_RGB2GRAY)
-                gray=cv2.GaussianBlur(gray,(3,3),0)
-                _,th1=cv2.threshold(gray,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
-                _,th2=cv2.threshold(gray,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
-                binary=th1 if np.mean(th1>0)<0.5 else th2
-                binary=cv2.morphologyEx(binary,cv2.MORPH_OPEN,np.ones((3,3),np.uint8),iterations=1)
-                nlab,labels,stats,cent=cv2.connectedComponentsWithStats(binary,connectivity=8)
-                areas=[]; ratios=[]; circular=[]
-                for i in range(1,nlab):
-                    x,y,w,h,area=[int(v) for v in stats[i]]
-                    if 5<=area<=max(5,int(arr.shape[0]*arr.shape[1]*0.02)):
-                        areas.append(area); ratios.append(max(w,h)/max(1,min(w,h)))
-                        comp=(labels[y:y+h,x:x+w]==i).astype(np.uint8)*255
-                        contours,_=cv2.findContours(comp,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
-                        per=cv2.arcLength(contours[0],True) if contours else 0
-                        circular.append((4*np.pi*area/(per*per)) if per>0 else 0)
-                if areas:
-                    round_fraction=float(np.mean([r<1.45 for r in ratios]))
-                    rod_fraction=float(np.mean([r>=1.7 for r in ratios]))
-                    if round_fraction>=0.65: shape="Cocci / round-cell predominant"
-                    elif rod_fraction>=0.55: shape="Bacilli / rod-like predominant"
-                    else: shape="Mixed, oval or indeterminate cell shapes"
-                    st.write({"Automated shape descriptor":shape,"Detected image objects":len(areas),"Round-object fraction":f"{round_fraction*100:.1f}%","Rod-like fraction":f"{rod_fraction*100:.1f}%"})
+            m1,m2,m3=st.columns(3)
+            m1.metric("Automated cell-shape pattern",morphology["shape_label"])
+            m2.metric("Objects segmented",f"{morphology['object_count']:,}")
+            m3.metric("Image quality",morphology["quality_label"])
+            st.write({
+                "Round-cell fraction": f"{morphology['round_fraction']*100:.1f}%",
+                "Rod-like fraction": f"{morphology['rod_fraction']*100:.1f}%",
+                "Median object aspect ratio": round(morphology["median_aspect"],2),
+                "Median circularity": round(morphology["median_circularity"],2),
+            })
+            if morphology["mask"] is not None:
+                with st.expander("View automatic morphology segmentation"):
+                    st.image(morphology["mask"],caption="Binary segmentation used for object-shape measurements",clamp=True)
+
+            st.subheader("2 · Slide observations")
+            c1,c2,c3=st.columns(3)
+            with c1:
+                organism_group=st.selectbox("Organism group",["Bacterium","Fungus / yeast","Unknown"],key="morph_group_v3")
+            with c2:
+                gram=st.selectbox("Observed Gram / stain reaction",["Not specified","Gram-positive","Gram-negative","Acid-fast / special stain","Not a Gram stain"],key="morph_gram_v3")
+            with c3:
+                arrangement=st.selectbox("Observed arrangement",["Not specified","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable"],key="morph_arrangement_v3")
+
+            st.subheader("3 · Compare against the labelled cloud dataset")
+            st.caption("The reference index is balanced by organism class: it samples a small, equal number of labelled images per class, rather than taking 24 images from the whole bucket. The full bucket inventory is used to discover available organism classes; only selected reference images are downloaded for comparison.")
+            if st.button("Analyse morphology against all cloud organism classes",type="primary",key="morph_run_dataset_v3"):
+                with st.spinner("Building a balanced morphology reference index from the cloud dataset…"):
+                    cloud_result=compare_morphology_to_cloud(raw,organism_group,gram,arrangement)
+                st.session_state["morph_dataset_result_v3"]=cloud_result
+                st.session_state["morph_dataset_signature_v3"]=(uploaded.name,len(raw),gram,arrangement,organism_group)
+
+            result=st.session_state.get("morph_dataset_result_v3")
+            signature=st.session_state.get("morph_dataset_signature_v3")
+            current_signature=(uploaded.name,len(raw),gram,arrangement,organism_group)
+            if result and signature==current_signature:
+                st.markdown("### Organism candidates supported by the cloud dataset")
+                st.caption("Candidates are ranked by compatibility with the observed morphology and the balanced reference-image morphology profiles. No percentages or diagnostic probabilities are displayed.")
+                if result.get("error"):
+                    st.error(result["error"])
                 else:
-                    shape="Indeterminate from automatic segmentation"
-                    st.info("The image did not yield enough separable objects for a reliable shape summary. Check focus, stain contrast and magnification.")
-            else:
-                shape="Image descriptor unavailable (OpenCV not installed)"
-                st.info("Install opencv-python-headless in requirements.txt to enable automated shape descriptors.")
+                    st.write(f"**Cloud organism classes found:** {result['class_count']} · **Classes with usable morphology references:** {result['reference_class_count']} · **Reference images analysed:** {result['reference_image_count']}")
+                    if result["candidates"]:
+                        for rank,item in enumerate(result["candidates"],1):
+                            title=f"{rank}. {item['name']} · {item['fit']}"
+                            with st.expander(title,expanded=(rank==1)):
+                                st.write(f"**Typical morphology:** {item['morphology']}")
+                                st.write(f"**Typical stain reaction:** {item['gram']}")
+                                st.write(f"**Common arrangement:** {item['arrangement']}")
+                                st.write(f"**Why it appears in the differential:** {item['reason']}")
+                                st.write(f"**Organism information:** {item['information']}")
+                    else:
+                        st.info("No labelled cloud organism class met the observed shape / stain / arrangement filters. This is preferable to inventing an organism match. Check the slide observations and image quality.")
+                    if result.get("unprofiled_classes"):
+                        with st.expander(f"Cloud classes present but not yet phenotype-profiled ({len(result['unprofiled_classes'])})"):
+                            st.write(", ".join(result["unprofiled_classes"]))
+                    if result.get("warnings"):
+                        for warning in result["warnings"]:
+                            st.caption(warning)
+            elif result and signature!=current_signature:
+                st.info("Your slide observations changed. Run the comparison again to update the organism differential.")
 
-            st.subheader("2 · Cloud dataset comparison")
-            if st.button("Analyse against cloud microscopy dataset",type="primary",key="morph_cloud_compare_updated"):
-                with st.spinner("Comparing image descriptors with the cloud reference sample…"):
-                    matches=compare_with_cloud_image(raw,"microscopy")
-                labelled=[m for m in matches if m.get("organism")]
-                if labelled:
-                    votes={}
-                    for item in labelled[:15]:
-                        votes[item["organism"]]=votes.get(item["organism"],0)+item["similarity"]
-                    ranked=sorted(votes.items(),key=lambda z:z[1],reverse=True)[:5]
-                    total=sum(v for _,v in ranked) or 1
-                    st.markdown("**Most likely cloud-reference organism candidates**")
-                    for name,score in ranked[:3]:
-                        st.write(f"- **{name}** — {100*score/total:.1f}% of the weighted support among the leading labelled reference candidates")
-                    st.caption(f"Visual comparison used {len(matches)} cached cloud reference images. These percentages are relative similarity support, not organism probabilities or diagnostic confidence.")
-                else:
-                    st.warning("Cloud images were accessible, but their object paths did not contain enough organism labels to produce a labelled organism differential. The morphology descriptor and educational differential below remain available.")
-                st.session_state["morph_cloud_compared"] = True
-                st.session_state["morph_cloud_matches"] = matches
-
-            st.subheader("3 · Likely organism differential")
-            candidates=[]
-            is_cocci=("Cocci" in shape)
-            is_bacilli=("Bacilli" in shape)
-            if organism_group=="Fungus / yeast":
-                shape = "Yeast / fungal morphology (review budding, pseudohyphae and hyphae)"
-                if arrangement in ("Budding yeast","Pseudohyphae","Hyphae"):
-                    candidates=[("Candida albicans",f"Fungal morphology selected: {arrangement.lower()}; other yeasts and fungi may overlap")]
-                else:
-                    candidates=[("Candida albicans","A main project organism; review budding yeast and pseudohyphal forms, then confirm with validated fungal identification"),("Other Candida / yeast species","Morphology overlaps; species-level identification requires additional tests")]
-            elif is_cocci and gram=="Gram-negative" and arrangement=="Pairs / diplococci":
-                candidates=[("Neisseria gonorrhoeae","Gram-negative diplococcus; gonococcus is a key differential"),("Neisseria meningitidis","Gram-negative diplococcus; morphology overlaps with other Neisseria")]
-            elif is_cocci and gram=="Gram-positive" and arrangement=="Clusters":
-                candidates=[("Staphylococcus aureus","Gram-positive cocci commonly arranged in clusters"),("Staphylococcus epidermidis","Gram-positive clustered cocci; species requires confirmation")]
-            elif is_cocci and gram=="Gram-positive" and arrangement=="Chains":
-                candidates=[("Streptococcus spp.","Gram-positive cocci in chains"),("Enterococcus faecalis","Gram-positive cocci that may occur in pairs or short chains")]
-            elif is_bacilli and gram=="Gram-negative":
-                candidates=[("Escherichia coli","Gram-negative bacillus"),("Klebsiella pneumoniae","Gram-negative bacillus"),("Pseudomonas aeruginosa","Gram-negative bacillus")]
-            elif is_bacilli and gram=="Gram-positive":
-                candidates=[("Bacillus spp.","Gram-positive rod; spore status and other tests matter"),("Listeria monocytogenes","Gram-positive rod; morphology alone is not specific")]
-            else:
-                candidates=[("Insufficient specificity for a narrow organism differential","Use the stain, arrangement, colony characteristics and confirmatory tests")]
-            for name,desc in candidates:
-                st.markdown(f"- **{name}** — {desc}")
-            st.caption("A gonococcus-like appearance supports a Neisseria differential but does not prove N. gonorrhoeae. Species identification requires appropriate confirmatory testing.")
-
-            st.subheader("4 · Organism reference information")
-            ref_info={
-                "Neisseria gonorrhoeae":"Gram-negative diplococcus associated with gonorrhoea. Microscopy may support a presumptive differential in an appropriate specimen, but confirmation requires validated molecular or culture-based testing.",
-                "Neisseria meningitidis":"Gram-negative diplococcus associated with meningococcal disease. Morphology overlaps with other Neisseria and is not species-specific.",
-                "Staphylococcus aureus":"Gram-positive cocci, typically in clusters. A common research organism for biofilm formation and treatment-response studies; species confirmation requires additional tests.",
-                "Escherichia coli":"Gram-negative bacillus. Cell shape and Gram reaction are shared by many organisms and cannot identify E. coli alone.",
-                "Candida albicans":"A yeast that may show budding cells, pseudohyphae and hyphae depending on conditions. It is a fungus, not a bacterium.",
-                "Streptococcus spp.":"Gram-positive cocci commonly arranged in chains or pairs. Species identification requires additional testing.",
-                "Enterococcus faecalis":"Gram-positive cocci often seen in pairs or short chains. Morphology is not sufficient for species confirmation.",
-                "Klebsiella pneumoniae":"Gram-negative bacillus, often encapsulated. Its appearance overlaps with several other Gram-negative rods.",
-                "Pseudomonas aeruginosa":"Gram-negative bacillus. Morphology alone cannot distinguish it from other Gram-negative rods.",
-                "Bacillus spp.":"Gram-positive rods; some species form spores. Species-level identification requires additional evidence.",
-                "Listeria monocytogenes":"Gram-positive rod. Its small-rod appearance is not uniquely diagnostic.",
-                "Staphylococcus epidermidis":"Gram-positive cocci in clusters; can be part of skin flora and may form biofilms on surfaces.",
-            }
-            for name,_ in candidates:
-                if name in ref_info:
-                    with st.expander(name): st.write(ref_info[name])
-
-            st.subheader("5 · Save microscopy observation")
-            with st.form("morph_save_updated",clear_on_submit=False):
-                organism_save=st.selectbox("Organism label for your record",list(dict.fromkeys(["Unknown / unidentified organism"]+MAIN_ORGANISMS+[x[0] for x in candidates])),key="morph_save_org")
-                note=st.text_area("Observation notes",key="morph_save_note")
+            st.subheader("4 · Save microscopy observation")
+            candidate_names=(result.get("candidate_names",[]) if result and signature==current_signature else [])
+            save_options=list(dict.fromkeys(["Unknown / unidentified organism"]+MAIN_ORGANISMS+candidate_names))
+            with st.form("morph_save_dataset_v3",clear_on_submit=False):
+                organism_save=st.selectbox("Organism label for your record",save_options,key="morph_save_org_v3")
+                note=st.text_area("Observation notes",key="morph_save_note_v3")
                 if st.form_submit_button("Save microscopy observation"):
                     execute("INSERT INTO microscopy (filename,organism,stain,morphology,arrangement,gram_result,notes,image_blob,organism_group) VALUES (?,?,?,?,?,?,?,?,?)",
-                            (uploaded.name,organism_save,"Gram stain" if gram in ("Gram-positive","Gram-negative") else gram,shape,arrangement,gram,note,raw,organism_group))
+                            (uploaded.name,organism_save,"Gram stain" if gram in ("Gram-positive","Gram-negative") else gram,morphology["shape_label"],arrangement,gram,note,raw,organism_group))
                     st.success("Microscopy observation saved.")
         except Exception as exc:
             st.error(f"Microscopy analysis failed: {type(exc).__name__}: {exc}")
