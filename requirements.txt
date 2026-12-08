@@ -8,3 +8,4 @@ streamlit-drawable-canvas>=0.9.3
 google-genai>=1.0.0
 groq>=0.9.0
 opencv-python-headless
+boto3
