@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from PIL import Image, ImageOps, ImageDraw, ImageFilter
+from PIL import Image, ImageOps
 import boto3
 from botocore.config import Config
 
@@ -28,12 +28,6 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
 
-try:
-    from streamlit_drawable_canvas import st_canvas
-    CANVAS_AVAILABLE = True
-except Exception:
-    st_canvas = None
-    CANVAS_AVAILABLE = False
 
 # ============================================================
 # MICRO-SCOPE360 | Integrated microbiology, research and AI platform
@@ -58,15 +52,6 @@ ORGANISMS = [
 ]
 GROUPS = ["Untreated control", "Probiotic", "Antibiotic", "Other"]
 IMAGE_TYPES = ["Crystal Violet", "Bacterial microscopy", "Fungal microscopy", "Other"]
-
-def safe_canvas_image_data(canvas_result):
-    """Return canvas pixels when the component has produced them; avoid its RuntimeError."""
-    if canvas_result is None:
-        return None
-    try:
-        return canvas_result.image_data
-    except (RuntimeError, AttributeError, ValueError):
-        return None
 
 # -------------------- DATABASE --------------------
 def db():
@@ -466,142 +451,158 @@ LABS = {
 }
 
 
-# -------------------- CLOUD DATASET IMAGE COMPARISON --------------------
+# -------------------- CLOUD DATASET + REFERENCE COMPARISON --------------------
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
+MAIN_ORGANISMS = ["Staphylococcus aureus", "Escherichia coli", "Candida albicans"]
 
+# Recognise common scientific names when they appear in curated folder paths.
+_ORGANISM_ALIASES = {
+    "staphylococcus aureus": "Staphylococcus aureus", "s aureus": "Staphylococcus aureus", "staph aureus": "Staphylococcus aureus",
+    "escherichia coli": "Escherichia coli", "e coli": "Escherichia coli", "ecoli": "Escherichia coli",
+    "candida albicans": "Candida albicans", "c albicans": "Candida albicans",
+    "neisseria gonorrhoeae": "Neisseria gonorrhoeae", "gonococcus": "Neisseria gonorrhoeae", "gonococci": "Neisseria gonorrhoeae",
+    "neisseria meningitidis": "Neisseria meningitidis", "meningococcus": "Neisseria meningitidis", "meningococci": "Neisseria meningitidis",
+    "streptococcus pneumoniae": "Streptococcus pneumoniae", "pneumococcus": "Streptococcus pneumoniae", "pneumococci": "Streptococcus pneumoniae",
+    "mycobacterium tuberculosis": "Mycobacterium tuberculosis", "tuberculosis": "Mycobacterium tuberculosis", "mycobacterium": "Mycobacterium tuberculosis",
+    "pseudomonas aeruginosa": "Pseudomonas aeruginosa", "pseudomonas": "Pseudomonas aeruginosa",
+    "bacillus subtilis": "Bacillus subtilis", "bacillus": "Bacillus subtilis",
+    "enterococcus faecalis": "Enterococcus faecalis", "enterococcus": "Enterococcus faecalis",
+    "klebsiella pneumoniae": "Klebsiella pneumoniae", "klebsiella": "Klebsiella pneumoniae",
+    "salmonella enterica": "Salmonella enterica", "salmonella": "Salmonella enterica",
+    "vibrio cholerae": "Vibrio cholerae", "vibrio": "Vibrio cholerae",
+    "listeria monocytogenes": "Listeria monocytogenes", "listeria": "Listeria monocytogenes",
+    "proteus mirabilis": "Proteus mirabilis", "proteus": "Proteus mirabilis",
+    "acinetobacter baumannii": "Acinetobacter baumannii", "acinetobacter": "Acinetobacter baumannii",
+    "shigella": "Shigella spp.", "shigella flexneri": "Shigella flexneri",
+    "streptococcus pyogenes": "Streptococcus pyogenes", "streptococcus": "Streptococcus spp.",
+    "staphylococcus epidermidis": "Staphylococcus epidermidis", "s epidermidis": "Staphylococcus epidermidis",
+    "candida": "Candida spp.", "aspergillus": "Aspergillus spp.",
+}
 
-def _microscope_s3_client():
-    """Create the read-only Hugging Face S3 client from Streamlit Secrets."""
+def _normalise_path_text(value):
+    return " ".join(str(value).lower().replace("_", " ").replace("-", " ").replace(".", " ").split())
+
+def organism_from_cloud_key(key):
+    text = _normalise_path_text(key)
+    # Prefer longer exact aliases to avoid matching a genus before a species.
+    for alias in sorted(_ORGANISM_ALIASES, key=len, reverse=True):
+        if alias in text:
+            return _ORGANISM_ALIASES[alias]
+    return None
+
+def cloud_s3_client():
     cfg = st.secrets["hf_s3"]
     return boto3.client(
-        "s3",
-        endpoint_url=cfg["endpoint_url"],
+        "s3", endpoint_url=cfg["endpoint_url"],
         aws_access_key_id=cfg["aws_access_key_id"],
         aws_secret_access_key=cfg["aws_secret_access_key"],
-        config=Config(
-            region_name=cfg.get("region_name", "us-east-1"),
-            s3={"addressing_style": "path"},
-            request_checksum_calculation="when_required",
-            response_checksum_validation="when_required",
-        ),
-    ), cfg["bucket_name"]
+        config=Config(region_name=cfg.get("region_name", "us-east-1"),
+                      s3={"addressing_style": "path"},
+                      request_checksum_calculation="when_required",
+                      response_checksum_validation="when_required"),
+    )
 
-
-def _comparison_feature(image):
-    """Compact, non-AI visual descriptor: RGB/gray histograms and texture."""
-    im = ImageOps.exif_transpose(image).convert("RGB")
-    im.thumbnail((128, 128), Image.Resampling.LANCZOS)
-    arr = np.asarray(im, dtype=np.uint8)
-    histograms = []
-    for channel in range(3):
-        hist, _ = np.histogram(arr[:, :, channel], bins=16, range=(0, 256))
-        histograms.extend((hist / max(1, hist.sum())).tolist())
-    gray = np.asarray(im.convert("L"), dtype=np.uint8)
-    hist, _ = np.histogram(gray, bins=16, range=(0, 256))
-    histograms.extend((hist / max(1, hist.sum())).tolist())
-    gx = np.abs(np.diff(gray.astype(np.int16), axis=1))
-    gy = np.abs(np.diff(gray.astype(np.int16), axis=0))
-    texture = [
-        float(gray.mean()) / 255.0,
-        float(gray.std()) / 128.0,
-        float(np.mean(gx > 18)) if gx.size else 0.0,
-        float(np.mean(gy > 18)) if gy.size else 0.0,
-    ]
-    return np.asarray(histograms + texture, dtype=np.float32)
-
-
-def _feature_similarity(a, b):
-    """Return a 0-100 visual similarity score, not a biological identity score."""
-    hist_a, hist_b = a[:64], b[:64]
-    histogram_score = float(np.minimum(hist_a, hist_b).sum() / 4.0)
-    texture_distance = float(np.mean(np.abs(a[64:] - b[64:])))
-    texture_score = max(0.0, 1.0 - min(1.0, texture_distance))
-    return round(100.0 * (0.85 * histogram_score + 0.15 * texture_score), 1)
-
-
-def _path_label(key):
-    parts = [part for part in key.replace("\\", "/").split("/") if part]
-    if len(parts) > 1:
-        return " / ".join(parts[-3:-1]) if len(parts) > 2 else parts[0]
-    return "Unlabelled dataset image"
-
-
-def compare_with_cloud_dataset(uploaded_bytes, analysis_kind, cache_key):
-    """Compare an uploaded image with a bounded reference subset in the private bucket."""
-    cache = st.session_state.setdefault("microscope360_comparison_cache", {})
-    cache_id = f"{analysis_kind}:{cache_key}"
-    if cache_id in cache:
-        return cache[cache_id]
-
-    s3, bucket = _microscope_s3_client()
-    if analysis_kind == "Crystal Violet / biofilm":
-        path_terms = ("biofilm", "crystal", "violet", "biovolume", "cv_")
-    else:
-        path_terms = (
-            "bacteria", "bacter", "candida", "dibas", "clinical", "pbc",
-            "microscopy", "staphylococcus", "escherichia", "pseudomonas",
-            "bacillus", "enterococcus", "klebsiella", "fung", "yeast",
-        )
-
+@st.cache_data(ttl=600, show_spinner=False)
+def get_cloud_inventory():
+    """Read object metadata only; never downloads the full 24 GB dataset."""
+    cfg = st.secrets["hf_s3"]
+    s3 = cloud_s3_client()
+    records = []
     paginator = s3.get_paginator("list_objects_v2")
-    candidates = []
-    for page in paginator.paginate(Bucket=bucket):
-        for item in page.get("Contents", []):
-            key = item.get("Key", "")
-            if (key.lower().endswith(IMAGE_EXTENSIONS)
-                    and any(term in key.lower() for term in path_terms)
-                    and 0 < int(item.get("Size", 0)) <= 8 * 1024 * 1024):
-                candidates.append((key, int(item.get("Size", 0))))
-    if not candidates:
-        return []
+    for pg in paginator.paginate(Bucket=cfg["bucket_name"]):
+        for obj in pg.get("Contents", []):
+            key = obj.get("Key", "")
+            records.append({"key": key, "size": int(obj.get("Size", 0)),
+                            "image": key.lower().endswith(IMAGE_EXTENSIONS)})
+    return records
 
-    # Bound network and memory use during this initial non-AI comparison stage.
-    # Deterministic spacing avoids taking only the first alphabetic folder.
-    limit = min(120, len(candidates))
-    if len(candidates) > limit:
-        positions = np.linspace(0, len(candidates) - 1, limit, dtype=int)
-        candidates = [candidates[i] for i in positions]
+def _image_feature_vector(image_bytes, task):
+    with Image.open(BytesIO(image_bytes)) as im:
+        im.seek(0)
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail((192, 192))
+        arr = np.asarray(im)
+    if arr.size == 0:
+        return None
+    if task == "crystal_violet":
+        hsv = np.asarray(Image.fromarray(arr).convert("HSV"), dtype=np.float32)
+        hue, sat, val = hsv[:,:,0], hsv[:,:,1], hsv[:,:,2]
+        purple = (hue >= 155) & (hue <= 250) & (sat >= 35)
+        gray = np.asarray(Image.fromarray(arr).convert("L"), dtype=np.float32)
+        return np.array([purple.mean(), hue[purple].mean()/255 if purple.any() else 0,
+                         sat[purple].mean()/255 if purple.any() else 0,
+                         val[purple].mean()/255 if purple.any() else 0,
+                         gray.mean()/255, gray.std()/255], dtype=np.float32)
+    # Colour and texture descriptors for microscopy; not a trained classifier.
+    feats=[]
+    for ch in range(3):
+        hist,_=np.histogram(arr[:,:,ch], bins=8, range=(0,256), density=True)
+        feats.extend(hist.tolist())
+    gray=np.asarray(Image.fromarray(arr).convert("L"), dtype=np.uint8)
+    gh,_=np.histogram(gray, bins=16, range=(0,256), density=True)
+    feats.extend(gh.tolist())
+    gx=np.diff(gray.astype(np.float32), axis=1)
+    gy=np.diff(gray.astype(np.float32), axis=0)
+    feats.extend([float(np.mean(np.abs(gx)))/255, float(np.mean(np.abs(gy)))/255,
+                  float(np.std(gray))/255])
+    return np.asarray(feats, dtype=np.float32)
 
-    query_image = Image.open(BytesIO(uploaded_bytes))
-    query_feature = _comparison_feature(query_image)
-    matches = []
-    progress = st.progress(0, text="Comparing with cloud reference images…")
-    for index, (key, _size) in enumerate(candidates):
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_cloud_reference_features(task):
+    """Build a small cached reference index by sampling cloud images, not the whole bucket."""
+    cfg=st.secrets["hf_s3"]
+    s3=cloud_s3_client()
+    inventory=get_cloud_inventory()
+    images=[r for r in inventory if r["image"] and r["size"] <= 5*1024*1024]
+    if task == "crystal_violet":
+        # Do not mix confocal/other biofilm microscopy with Crystal Violet references.
+        candidates=[r for r in images if any(t in r["key"].lower() for t in ("crystal_violet", "crystal-violet", "crystal violet", "crystalviolet", "cv_images", "cv images", "cv-stain", "cv_stain"))]
+    else:
+        candidates=[r for r in images if any(t in r["key"].lower() for t in ("bacteria", "bacter", "candida", "microscopy", "gram", "dibas", "pbc", "clinical"))]
+    # Spread samples across the key list so one source folder does not dominate.
+    if len(candidates)>24:
+        step=max(1, len(candidates)//24)
+        candidates=candidates[::step][:24]
+    output=[]
+    for rec in candidates:
         try:
-            response = s3.get_object(Bucket=bucket, Key=key)
-            raw = response["Body"].read()
-            with Image.open(BytesIO(raw)) as ref_image:
-                feature = _comparison_feature(ref_image)
-            score = _feature_similarity(query_feature, feature)
-            matches.append({"Dataset reference": _path_label(key), "Similarity (%)": score, "Object key": key})
+            body=s3.get_object(Bucket=cfg["bucket_name"], Key=rec["key"])["Body"].read()
+            vec=_image_feature_vector(body, task)
+            if vec is not None:
+                output.append({"key":rec["key"], "features":vec.tolist(),
+                               "organism":organism_from_cloud_key(rec["key"])})
         except Exception:
-            pass
-        if (index + 1) % 5 == 0 or index + 1 == len(candidates):
-            progress.progress((index + 1) / len(candidates), text=f"Compared {index + 1} of {len(candidates)} reference images")
-    progress.empty()
-    matches.sort(key=lambda item: item["Similarity (%)"], reverse=True)
-    result = matches[:5]
-    cache[cache_id] = result
-    return result
+            continue
+    return output
+
+def compare_with_cloud_image(upload_bytes, task):
+    refs=get_cloud_reference_features(task)
+    query=_image_feature_vector(upload_bytes, task)
+    if query is None or not refs:
+        return []
+    scored=[]
+    for ref in refs:
+        vec=np.asarray(ref["features"], dtype=np.float32)
+        if vec.shape != query.shape:
+            continue
+        denom=float(np.linalg.norm(query)*np.linalg.norm(vec))
+        similarity=float(np.dot(query,vec)/denom) if denom else 0.0
+        scored.append({"organism":ref.get("organism"), "similarity":max(0.0,min(1.0,similarity)), "key":ref["key"], "features":vec.tolist()})
+    return sorted(scored,key=lambda x:x["similarity"],reverse=True)
 
 
-def show_dataset_comparison(uploaded_bytes, analysis_kind, key_suffix):
-    st.subheader("Dataset comparison · non-AI reference matching")
-    st.caption("Compares visual colour-distribution and texture features with a bounded sample of images in your private Hugging Face dataset. It does not use a trained model and does not establish organism identity or treatment effect.")
-    if st.button("Compare image with cloud dataset", key=f"compare_dataset_{key_suffix}"):
-        try:
-            digest = hashlib.sha256(uploaded_bytes).hexdigest()
-            with st.spinner("Preparing reference comparison…"):
-                matches = compare_with_cloud_dataset(uploaded_bytes, analysis_kind, digest)
-            if matches:
-                st.success(f"Comparison complete. Ranked {len(matches)} closest reference images.")
-                st.dataframe(pd.DataFrame(matches)[["Dataset reference", "Similarity (%)"]], use_container_width=True, hide_index=True)
-                st.caption("Similarity is a visual-neighbour score, not a probability, confidence level, species identification or biological equivalence. Review the source images and metadata before interpretation.")
-            else:
-                st.warning("No matching image files were found for this category in the cloud bucket. Check the dataset folder names and upload coverage.")
-        except Exception as exc:
-            st.error("Dataset comparison could not be completed.")
-            st.exception(exc)
+def infer_biofilm_pattern(coverage, component_count=None, component_fraction=None):
+    if coverage < 8:
+        return "Sparse / weakly distributed staining", "Low stained-area coverage in the selected ROI"
+    if coverage < 25:
+        return "Patchy / early-coverage pattern", "Stained regions occupy a limited portion of the selected ROI"
+    if coverage < 55:
+        if component_count is not None and component_count >= 8:
+            return "Clustered / heterogeneous pattern", "Multiple separated stained regions are present"
+        return "Intermediate / patchy biofilm-associated staining", "Moderate stained-area coverage"
+    if component_fraction is not None and component_fraction < 0.35:
+        return "Dense / relatively continuous staining", "High coverage with comparatively connected stained regions"
+    return "Dense / extensive staining", "High stained-area coverage in the selected ROI"
 
 
 # -------------------- NAVIGATION --------------------
@@ -628,30 +629,57 @@ if page == "Home":
     st.title("🔬 MICRO-SCOPE360")
     if logo_path.exists():
         st.image(str(logo_path), use_container_width=True)
-    st.subheader("Microbiology · AI Image Analysis · Virtual Laboratory · Assessment · Research")
-    st.write("An integrated workspace connecting biofilm research, microscopy and morphology, experimental image analysis, AI-assisted learning, virtual laboratory simulations and controlled assessments.")
-    a = rows("SELECT COUNT(*) AS n FROM samples")[0]["n"]
-    b = rows("SELECT COUNT(*) AS n FROM analyses")[0]["n"]
-    c = rows("SELECT COUNT(*) AS n FROM microscopy")[0]["n"]
-    d = rows("SELECT COUNT(*) AS n FROM treatments")[0]["n"]
-    e = rows("SELECT COUNT(*) AS n FROM ai_images")[0]["n"]
-    f = rows("SELECT COUNT(*) AS n FROM ai_models")[0]["n"]
-    g = rows("SELECT COUNT(*) AS n FROM image_library")[0]["n"]
-    x1,x2,x3 = st.columns(3)
-    x1.metric("Registered samples", a)
-    x2.metric("Saved CV analyses", b)
-    x3.metric("Microscopy records", c)
-    y1,y2,y3 = st.columns(3)
-    y1.metric("Treatment records", d)
-    y2.metric("Images in library", g)
-    y3.metric("AI training images", e)
-    st.metric("Trained AI models", f)
-    st.info("The AI Laboratory is included. Train models only after adding correctly labelled, representative images and checking class balance.")
-    st.info("The platform includes the research workflow, AI dataset and training tools, segmentation workspace, prediction interface, model registry and transport simulation. Predictions remain inactive until suitable models have been trained.")
-    st.subheader("Dataset-supported image comparison")
-    st.write("Crystal Violet Analysis and Microscopy & Morphology now include an optional non-AI visual comparison against reference images in the connected cloud dataset. This is a preliminary similarity aid, not a trained classifier or diagnostic result.")
-    st.subheader("Recommended workflow")
-    st.markdown("1. Register each sample and replicate.\n2. Upload its image.\n3. Analyse Crystal Violet images or document microscopy findings.\n4. Save results against the Sample ID.\n5. Compare treatment groups and export the data.")
+    st.subheader("Microbiology · Biofilm Research · Microscopy & Morphology")
+    st.write("An integrated microbiology research workspace for biofilm image analysis, microscopy interpretation, treatment comparisons and virtual laboratory learning.")
+
+    st.subheader("Cloud research dataset")
+    try:
+        cloud_objects = get_cloud_inventory()
+        image_objects = [x for x in cloud_objects if x["image"]]
+        total_bytes = sum(x["size"] for x in cloud_objects)
+        detected = {}
+        for obj in image_objects:
+            org = organism_from_cloud_key(obj["key"])
+            if org:
+                detected[org] = detected.get(org, 0) + 1
+        c1,c2,c3,c4=st.columns(4)
+        c1.metric("Cloud files", f"{len(cloud_objects):,}")
+        c2.metric("Cloud images", f"{len(image_objects):,}")
+        c3.metric("Cloud storage", f"{total_bytes/1_000_000_000:.2f} GB")
+        c4.metric("Organism labels found", f"{len(detected):,}")
+        st.caption("Live inventory from the private Hugging Face bucket. Counts are read from cloud object paths; no AI model training is implied.")
+        st.markdown("**Main research organisms · 3**")
+        cols=st.columns(3)
+        for col, org in zip(cols, MAIN_ORGANISMS):
+            count=detected.get(org)
+            col.metric(org, f"{count:,} cloud images" if count else "Species label not found in path")
+        additional={k:v for k,v in detected.items() if k not in MAIN_ORGANISMS}
+        st.markdown("**Additional organisms identified from cloud folder names**")
+        if additional:
+            add_df=pd.DataFrame([{"Organism":k,"Cloud images":v} for k,v in sorted(additional.items(), key=lambda z:z[0].lower())])
+            st.dataframe(add_df, use_container_width=True, hide_index=True)
+        else:
+            st.info("No additional species names could be reliably read from the current cloud object paths. The bucket contents are present; some source folders may be dataset names rather than organism labels.")
+        unlabelled=sum(1 for x in image_objects if not organism_from_cloud_key(x["key"]))
+        st.caption(f"Images whose object paths do not expose a recognised organism name: {unlabelled:,}. These are not counted as a confirmed organism class.")
+    except Exception as exc:
+        st.error("Could not read the cloud dataset inventory. Check the Hugging Face S3 credentials in Streamlit Secrets.")
+        st.caption(f"Cloud inventory error: {type(exc).__name__}: {exc}")
+
+    st.divider()
+    st.subheader("Your research records")
+    a=rows("SELECT COUNT(*) AS n FROM samples")[0]["n"]
+    b=rows("SELECT COUNT(*) AS n FROM analyses")[0]["n"]
+    c=rows("SELECT COUNT(*) AS n FROM microscopy")[0]["n"]
+    d=rows("SELECT COUNT(*) AS n FROM treatments")[0]["n"]
+    x1,x2,x3,x4=st.columns(4)
+    x1.metric("Registered experimental samples",a)
+    x2.metric("Saved Crystal Violet analyses",b)
+    x3.metric("Microscopy observations",c)
+    x4.metric("Treatment records",d)
+    st.caption("These are your own saved research records in the app database. They are separate from the cloud reference dataset shown above.")
+    st.subheader("Research workflow")
+    st.markdown("1. Upload a Crystal Violet image and define the ROI with sliders.\n2. Review the automatic binary mask, biofilm coverage and cloud-reference pattern comparison.\n3. Upload a microscopy image to review morphology and likely organism candidates.\n4. Save observations against a sample and compare experimental treatment groups.")
 
 # -------------------- SAMPLE REGISTRY --------------------
 elif page == "Research Sample Identification":
@@ -755,782 +783,250 @@ elif page == "Image Upload":
 
 # -------------------- CRYSTAL VIOLET --------------------
 elif page == "Crystal Violet Analysis":
-    st.title("Crystal Violet Analysis")
-    st.write("Analyse a 12-well plate (3 columns × 4 rows), calculate each well independently, or analyse a single image region. The Apple Pencil canvas supports visible freehand drawing.")
-    st.warning("Crystal Violet estimates stained biomass-associated material. It does not distinguish living from dead cells and is not a direct viable-count or absolute-biomass measurement.")
-
-    f = st.file_uploader("Upload Crystal Violet image", type=["jpg", "jpeg", "png", "tif", "tiff"], key="cv_file")
+    st.title("Crystal Violet · Biofilm Image Analysis")
+    st.write("Select the region of interest with boundary sliders. MICROSCOPE360 automatically creates a binary mask, calculates biofilm-associated staining measurements and compares the image with reference images in your private cloud dataset.")
+    st.warning("Crystal Violet estimates attached stained biomass-associated material. It does not distinguish living from dead cells, measure viable counts or directly determine biofilm thickness.")
+    f=st.file_uploader("Upload Crystal Violet-stained image", type=["jpg","jpeg","png","tif","tiff"], key="cv_file_updated")
     if f:
         try:
-            original = ImageOps.exif_transpose(Image.open(f)).convert("RGB")
-        except Exception:
-            st.error("This image could not be opened.")
-            st.stop()
-
-        W, H = original.size
-        rgb = np.asarray(original)
-        hsv = np.asarray(original.convert("HSV"))
-        h, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
-
-        st.subheader("1 · Original image and metadata")
-        c1, c2 = st.columns([2, 1])
-        c1.image(original, use_container_width=True)
-        c2.write({"File": f.name, "Width": f"{W:,} px", "Height": f"{H:,} px", "Total pixels": f"{W*H:,}", "File size": f"{len(f.getvalue()):,} bytes"})
-
-        st.subheader("2 · Choose the analysis layout")
-        analysis_layout = st.radio(
-            "Analysis mode",
-            ["12-well plate (3 × 4)", "Single image / custom ROI"],
-            horizontal=True,
-            key="cv_analysis_layout"
-        )
-
-        # The threshold controls are shared by all wells so measurements are comparable.
-        st.subheader("3 · Crystal Violet detection settings")
-        st.caption("Adjust these settings using representative images and controls. Keep settings consistent across images that you intend to compare.")
-        q1, q2, q3 = st.columns(3)
-        with q1:
-            hue_range = st.slider("Violet hue range (Pillow HSV 0–255)", 0, 255, (175, 235), key="cv_hue")
-        with q2:
-            min_sat = st.slider("Minimum colour saturation", 0, 255, 35, key="cv_sat")
-        with q3:
-            max_bright = st.slider("Maximum brightness", 0, 255, 255, key="cv_bright")
-
-        colour_mask = (h >= hue_range[0]) & (h <= hue_range[1]) & (sat >= min_sat) & (val <= max_bright)
-
-        # ------------------------------------------------------------
-        # 12-WELL GRID: 3 columns × 4 rows, each well measured separately
-        # ------------------------------------------------------------
-        well_records = []
-        selected_roi_label = "Whole image"
-        selected_roi_mask = np.ones((H, W), dtype=bool)
-        well_masks = {}
-        selected_well_no = 1
-        pencil_mask_full = None
-
-        if analysis_layout == "12-well plate (3 × 4)":
-            st.subheader("4 · Configure the 12-well grid")
-            st.caption("Adjust the outer grid boundaries to the centres of the first and last wells. The well-size slider controls the radius of every circular analysis region.")
-            gx1, gx2 = st.columns(2)
-            with gx1:
-                x_bounds = st.slider("Horizontal grid boundaries (%)", 0, 100, (12, 88), key="cv_grid_x_bounds")
-            with gx2:
-                y_bounds = st.slider("Vertical grid boundaries (%)", 0, 100, (10, 90), key="cv_grid_y_bounds")
-            radius_pct = st.slider("Well radius (% of centre-to-centre spacing)", 15, 48, 38, key="cv_well_radius")
-
-            if x_bounds[1] <= x_bounds[0] or y_bounds[1] <= y_bounds[0]:
-                st.error("Grid boundaries are invalid. Move the right/bottom boundary beyond the left/top boundary.")
+            raw=f.getvalue()
+            original=ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
+            W,H=original.size
+            rgb=np.asarray(original)
+            hsv=np.asarray(original.convert("HSV"))
+            h,sat,val=hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
+            st.subheader("1 · Image and ROI selection")
+            st.image(original, caption=f"{f.name} · {W:,} × {H:,} px", use_container_width=True)
+            st.caption("Move the four ROI boundaries. The selected region is used for every measurement below.")
+            xcol,ycol=st.columns(2)
+            with xcol:
+                left,right=st.slider("Horizontal ROI boundaries (%)",0,100,(0,100),key="cv_roi_x_updated")
+            with ycol:
+                top,bottom=st.slider("Vertical ROI boundaries (%)",0,100,(0,100),key="cv_roi_y_updated")
+            if right<=left or bottom<=top:
+                st.error("Set right greater than left and bottom greater than top.")
                 st.stop()
+            x1,x2=int(W*left/100),max(int(W*right/100),1)
+            y1,y2=int(H*top/100),max(int(H*bottom/100),1)
+            roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
-            x_centres = np.linspace(W*x_bounds[0]/100 + (W*(x_bounds[1]-x_bounds[0])/100)/6,
-                                    W*x_bounds[1]/100 - (W*(x_bounds[1]-x_bounds[0])/100)/6, 3)
-            y_centres = np.linspace(H*y_bounds[0]/100 + (H*(y_bounds[1]-y_bounds[0])/100)/8,
-                                    H*y_bounds[1]/100 - (H*(y_bounds[1]-y_bounds[0])/100)/8, 4)
-            x_spacing = float(np.mean(np.diff(x_centres))) if len(x_centres) > 1 else W/3
-            y_spacing = float(np.mean(np.diff(y_centres))) if len(y_centres) > 1 else H/4
-            radius = max(2, int(min(x_spacing, y_spacing) * radius_pct / 100))
+            st.subheader("2 · Automatic Crystal Violet segmentation")
+            t1,t2=st.columns(2)
+            with t1:
+                hue_low,hue_high=st.slider("Violet / purple hue range",0,255,(155,250),key="cv_hue_updated")
+            with t2:
+                sat_min=st.slider("Minimum stain saturation",0,255,35,key="cv_sat_updated")
+            raw_mask=(h>=hue_low)&(h<=hue_high)&(sat>=sat_min)&(val<250)&roi
+            mask_arr=(raw_mask.astype(np.uint8)*255)
+            if OPENCV_AVAILABLE:
+                kernel=np.ones((3,3),np.uint8)
+                mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_OPEN,kernel,iterations=1)
+                mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_CLOSE,kernel,iterations=2)
+            detected=mask_arr>0
+            # Black = detected Crystal Violet signal; white = background/outside ROI.
+            bw_mask=np.where(detected,0,255).astype(np.uint8)
+            overlay=rgb.copy()
+            overlay[detected]=(255,35,170)
+            roi_pixels=int(roi.sum()); stained_pixels=int(detected.sum())
+            coverage=100.0*stained_pixels/roi_pixels if roi_pixels else 0.0
+            gray=np.asarray(original.convert("L"))[detected]
+            mean_gray=float(gray.mean()) if gray.size else 0.0
+            # Connected-region count and fraction help describe pattern, not thickness.
+            component_count=None; largest_fraction=None
+            if OPENCV_AVAILABLE and stained_pixels:
+                nlab,lab,stats,_=cv2.connectedComponentsWithStats(detected.astype(np.uint8),connectivity=8)
+                areas=[int(stats[i,cv2.CC_STAT_AREA]) for i in range(1,nlab) if int(stats[i,cv2.CC_STAT_AREA])>=8]
+                component_count=len(areas)
+                largest_fraction=(max(areas)/stained_pixels) if areas else 0.0
+            pattern,pattern_basis=infer_biofilm_pattern(coverage,component_count,largest_fraction)
+            st.subheader("3 · Automatic mask and visual quality check")
+            a,b,c=st.columns(3)
+            a.image(original.crop((x1,y1,x2,y2)),caption="Selected ROI",use_container_width=True)
+            b.image(Image.fromarray(bw_mask,mode="L"),caption="Binary mask · black = detected stain",use_container_width=True)
+            c.image(Image.fromarray(overlay),caption="Overlay · magenta = detected stain",use_container_width=True)
 
-            # Build one circular mask per well at original-image resolution.
-            yy, xx = np.ogrid[:H, :W]
-            well_number = 1
-            for row_idx, cy in enumerate(y_centres):
-                for col_idx, cx in enumerate(x_centres):
-                    circle = ((xx-cx)**2 + (yy-cy)**2) <= radius**2
-                    well_masks[well_number] = circle
-                    well_number += 1
+            st.subheader("4 · Core biofilm measurements")
+            m1,m2,m3,m4=st.columns(4)
+            m1.metric("Stained-area coverage",f"{coverage:.2f}%")
+            m2.metric("Stained area",f"{stained_pixels:,} px")
+            m3.metric("ROI area",f"{roi_pixels:,} px")
+            m4.metric("Mean stained intensity",f"{mean_gray:.1f}/255")
+            st.markdown(f"**Detected biofilm-associated staining pattern: {pattern}**")
+            st.write(pattern_basis)
+            st.caption("Pattern labels are image-derived descriptive categories based on stained-area coverage and connected regions. They are not validated biofilm architecture or thickness classifications.")
+            measurements=pd.DataFrame([
+                ("Image width",W,"pixels"),("Image height",H,"pixels"),("ROI area",roi_pixels,"pixels"),
+                ("Detected stained area",stained_pixels,"pixels"),("Background area within ROI",max(0,roi_pixels-stained_pixels),"pixels"),
+                ("Stained-area coverage",round(coverage,3),"%"),("Mean stained grayscale intensity",round(mean_gray,3),"0–255"),
+                ("Detected connected regions",component_count if component_count is not None else "OpenCV unavailable","count"),
+                ("Pattern category",pattern,"descriptive")],columns=["Measurement","Value","Unit"])
+            st.dataframe(measurements,use_container_width=True,hide_index=True)
 
-            selected_well_no = st.slider("Select well", 1, 12, 1, key="cv_selected_well_slider")
-            selected_row = (selected_well_no-1)//3 + 1
-            selected_col = (selected_well_no-1)%3 + 1
-            st.info(f"Selected: Well {selected_well_no:02d} · Row {selected_row}, Column {selected_col}. The Apple Pencil ROI, if drawn, applies to this well only; the other 11 wells retain their circular regions.")
-
-            # Draw a grid preview at a device-friendly size.
-            display_scale = min(1000/W, 760/H, 1.0)
-            display_w, display_h = max(1, int(W*display_scale)), max(1, int(H*display_scale))
-            grid_preview = original.resize((display_w, display_h), Image.Resampling.LANCZOS).convert("RGB")
-            gd = ImageDraw.Draw(grid_preview)
-            for n, circle in well_masks.items():
-                r = n-1
-                cy, cx = y_centres[r//3], x_centres[r%3]
-                sx, sy = display_w/W, display_h/H
-                bbox = ((cx-radius)*sx, (cy-radius)*sy, (cx+radius)*sx, (cy+radius)*sy)
-                colour = "#ffcc00" if n == selected_well_no else "#00d4ff"
-                width = 4 if n == selected_well_no else 2
-                gd.ellipse(bbox, outline=colour, width=width)
-                label_pos = (cx*sx-8, cy*sy-9)
-                gd.text(label_pos, str(n), fill=colour, stroke_width=1, stroke_fill="#111111")
-            st.image(grid_preview, caption="12-well grid preview · yellow = selected well · cyan = other wells", use_container_width=True)
-
-            st.subheader("5 · Apple Pencil / touch ROI for the selected well")
-            if not CANVAS_AVAILABLE:
-                st.error("The drawing canvas is unavailable. Confirm that streamlit-drawable-canvas is in requirements.txt and that deployment completed successfully.")
-            else:
-                st.caption("Choose ‘Freehand’. Draw a continuous closed outline around the area inside the selected well. Your stroke is visible on the canvas while you draw. Close the outline by bringing the Pencil back to its starting point. The enclosed area becomes the custom ROI for this well.")
-                canvas_bg = grid_preview.copy()
-                canvas_key = f"cv_pencil_well_{hashlib.sha256(f.getvalue()).hexdigest()[:10]}_{selected_well_no}"
-                cr = st_canvas(
-                    fill_color="rgba(255, 0, 180, 0.18)",
-                    stroke_width=3,
-                    stroke_color="#ff00b4",
-                    background_image=canvas_bg,
-                    update_streamlit=True,
-                    height=display_h,
-                    width=display_w,
-                    drawing_mode="freedraw",
-                    display_toolbar=True,
-                    key=canvas_key,
-                )
-
-                # Convert the freehand outline into a filled ROI. The canvas itself
-                # renders the Pencil stroke live; this server-side step interprets
-                # the completed closed outline for quantitative analysis.
-                canvas_pixels = safe_canvas_image_data(cr)
-                if canvas_pixels is not None:
-                    drawn_rgb = canvas_pixels[:, :, :3].astype(np.int16)
-                    base_rgb = np.asarray(canvas_bg).astype(np.int16)
-                    stroke_pixels = np.max(np.abs(drawn_rgb-base_rgb), axis=2) > 35
-                    if int(stroke_pixels.sum()) > 12:
-                        edge_img = Image.fromarray((stroke_pixels*255).astype(np.uint8), mode="L")
-                        edge_img = edge_img.filter(ImageFilter.MaxFilter(5))
-                        flood_img = edge_img.copy()
-                        # Start flood-fill from the least occupied canvas corner.
-                        corners = [(0, 0), (display_w-1, 0), (0, display_h-1), (display_w-1, display_h-1)]
-                        corner = min(corners, key=lambda pt: flood_img.getpixel(pt))
-                        ImageDraw.floodfill(flood_img, corner, 128, thresh=0)
-                        filled_small = np.asarray(flood_img) != 128
-                        if int(filled_small.sum()) > max(30, int(stroke_pixels.sum() * 1.5)):
-                            filled_image = Image.fromarray((filled_small*255).astype(np.uint8), mode="L")
-                            pencil_mask_full = np.asarray(filled_image.resize((W, H), Image.Resampling.NEAREST)) > 0
-                            pencil_mask_full &= well_masks[selected_well_no]
-                            if int(pencil_mask_full.sum()) > 30:
-                                selected_roi_mask = pencil_mask_full
-                                selected_roi_label = f"Apple Pencil ROI · Well {selected_well_no:02d}"
-                                st.success(f"Pencil ROI recognised for Well {selected_well_no:02d}: {int(selected_roi_mask.sum()):,} pixels.")
-                                pencil_preview = Image.fromarray((selected_roi_mask*255).astype(np.uint8), mode="L")
-                                st.image(pencil_preview, caption="Applied Pencil ROI · white = selected analysis area", use_container_width=True)
-                            else:
-                                st.warning("The drawn shape is outside the selected well or too small. Redraw it inside the yellow circle.")
-                        else:
-                            st.info("Your Pencil line is visible. Close the outline completely to create a filled analysis shape.")
+            st.subheader("5 · Private cloud reference comparison")
+            st.caption("The app compares image-level colour and texture descriptors with a small cached sample of Crystal Violet / biofilm reference images in your cloud bucket. This is a non-AI visual reference comparison, not a trained model or a validated biological identification.")
+            if st.button("Compare with cloud biofilm references",type="primary",key="cv_cloud_compare_updated"):
+                with st.spinner("Comparing with selected cloud reference images…"):
+                    matches=compare_with_cloud_image(raw,"crystal_violet")
+                if matches:
+                    top=matches[:12]
+                    mean_similarity=float(np.mean([x["similarity"] for x in top]))*100
+                    st.metric("Mean similarity of closest cloud references",f"{mean_similarity:.1f}%")
+                    ref_coverages=[float(np.asarray(item.get("features",[0]))[0])*100 for item in top if item.get("features")]
+                    if ref_coverages:
+                        ref_pattern_counts={}
+                        for ref_cov in ref_coverages:
+                            ref_pattern,_=infer_biofilm_pattern(ref_cov)
+                            ref_pattern_counts[ref_pattern]=ref_pattern_counts.get(ref_pattern,0)+1
+                        common_pattern=max(ref_pattern_counts.items(),key=lambda z:z[1])[0]
+                        st.markdown(f"**Your image pattern:** {pattern}")
+                        st.markdown(f"**Most frequent pattern among closest cloud references:** {common_pattern}")
+                        st.write(f"Closest reference images show an average violet-stained pixel fraction of {np.mean(ref_coverages):.1f}%. Your image's own measured coverage is {coverage:.1f}%. These are descriptive image comparisons, not a validated biofilm classification.")
                     else:
-                        st.info("Draw with Apple Pencil or finger. The line appears directly on the canvas as you move; close the outline to apply it as the selected ROI.")
-
-            # Analyse all 12 wells independently. Only the selected well can
-            # receive the optional Pencil ROI; remaining wells use their circles.
-            for well_no in range(1, 13):
-                roi_for_well = well_masks[well_no].copy()
-                roi_label = f"Well {well_no:02d} circular ROI"
-                if well_no == selected_well_no and pencil_mask_full is not None and int(pencil_mask_full.sum()) > 30:
-                    roi_for_well = pencil_mask_full.copy()
-                    roi_label = f"Well {well_no:02d} Apple Pencil ROI"
-                detected_for_well = colour_mask & roi_for_well
-                roi_count = int(roi_for_well.sum())
-                stained_count = int(detected_for_well.sum())
-                well_coverage = 100.0*stained_count/roi_count if roi_count else 0.0
-                well_records.append({
-                    "Well": f"Well {well_no:02d}",
-                    "Row": (well_no-1)//3+1,
-                    "Column": (well_no-1)%3+1,
-                    "ROI type": roi_label,
-                    "ROI pixels": roi_count,
-                    "Stained pixels": stained_count,
-                    "Background pixels": roi_count-stained_count,
-                    "Stained coverage (%)": round(well_coverage, 3),
-                })
-
-            results_df = pd.DataFrame(well_records)
-            st.subheader("6 · Individual well measurements")
-            st.dataframe(results_df, use_container_width=True, hide_index=True)
-            avg_coverage = float(results_df["Stained coverage (%)"].mean()) if not results_df.empty else 0.0
-            st.metric("Mean coverage across 12 wells", f"{avg_coverage:.2f}%")
-
-            # Visualise selected well's detected mask and overlay.
-            selected_mask = well_masks[selected_well_no].copy()
-            if pencil_mask_full is not None and int(pencil_mask_full.sum()) > 30:
-                selected_mask = pencil_mask_full.copy()
-            selected_detected = colour_mask & selected_mask
-            selected_mask_image = Image.fromarray(np.where(selected_detected, 0, 255).astype(np.uint8), mode="L")
-            selected_overlay = rgb.copy()
-            selected_overlay[selected_detected] = (255, 30, 180)
-            v1, v2, v3 = st.columns(3)
-            v1.image(original, caption="Original image", use_container_width=True)
-            v2.image(selected_mask_image, caption=f"Well {selected_well_no:02d} mask · black = stained", use_container_width=True)
-            v3.image(selected_overlay, caption=f"Well {selected_well_no:02d} detection overlay", use_container_width=True)
-
-            st.subheader("7 · Save and export the 12-well results")
-            sid = st.selectbox("Link results to Sample ID", sample_options(), key="cv_sample_link")
-            analysis_note = st.text_input("Analysis notes (optional)", key="cv_analysis_note")
-            st.download_button("Download 12-well measurements CSV", csv_download(results_df), "BIOFILM360PZ_12_well_results.csv", "text/csv")
-            if st.button("Save all 12 well results to Research Results", type="primary", key="save_all_wells"):
-                sample = rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?", (sid,))[0] if sid != "Not linked" else {}
-                digest = hashlib.sha256(f.getvalue()).hexdigest()
-                for rec in well_records:
-                    well_no = int(rec["Well"].split()[-1])
-                    roi_for_well = well_masks[well_no].copy()
-                    if well_no == selected_well_no and pencil_mask_full is not None and int(pencil_mask_full.sum()) > 30:
-                        roi_for_well = pencil_mask_full.copy()
-                    detected_for_well = colour_mask & roi_for_well
-                    roi_count = int(roi_for_well.sum())
-                    stained_count = int(detected_for_well.sum())
-                    stained_rgb = rgb[detected_for_well]
-                    stained_hsv = hsv[detected_for_well]
-                    gray_values = np.asarray(original.convert("L"))[detected_for_well]
-                    mean_rgb = stained_rgb.mean(axis=0) if stained_count else np.zeros(3)
-                    mean_hsv = stained_hsv.mean(axis=0) if stained_count else np.zeros(3)
-                    mean_gray = float(gray_values.mean()) if stained_count else 0.0
-                    well_mask_img = Image.fromarray(np.where(detected_for_well, 0, 255).astype(np.uint8), mode="L")
-                    well_overlay = rgb.copy()
-                    well_overlay[detected_for_well] = (255, 30, 180)
-                    well_roi_label = rec["ROI type"]
-                    execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_r,mean_g,mean_b,mean_hue,mean_saturation,mean_value,mean_gray,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (None if sid == "Not linked" else sid, f"{f.name} · Well {well_no:02d}", digest, str(date.today()), sample.get("organism", "Not specified"), sample.get("treatment_group", "Unassigned"), well_roi_label, W, H, roi_count, stained_count, roi_count-stained_count, 100*stained_count/roi_count if roi_count else 0.0, hue_range[0], hue_range[1], min_sat, max_bright, float(mean_rgb[0]), float(mean_rgb[1]), float(mean_rgb[2]), float(mean_hsv[0]), float(mean_hsv[1]), float(mean_hsv[2]), mean_gray, analysis_note, f.getvalue(), image_bytes(well_mask_img), image_bytes(Image.fromarray(well_overlay))))
-                st.success("All 12 well measurements have been saved as separate research-result records.")
-
-        # ------------------------------------------------------------
-        # SINGLE IMAGE / CUSTOM ROI MODE
-        # ------------------------------------------------------------
-        else:
-            st.subheader("4 · Select the analysis region")
-            roi_choice = st.radio(
-                "ROI selection",
-                ["Whole image", "ROI sliders", "Apple Pencil / touch freehand ROI"],
-                horizontal=True, key="cv_single_roi_mode"
-            )
-            roi = np.ones((H, W), dtype=bool)
-            roi_label = "Whole image"
-            if roi_choice == "ROI sliders":
-                st.caption("Use the original boundary sliders to select a rectangular analysis region. The displayed preview and measurements update from these boundaries.")
-                sx1, sx2 = st.columns(2)
-                with sx1:
-                    left_pct, right_pct = st.slider(
-                        "Horizontal boundaries (%)", 0, 100, (0, 100),
-                        key="cv_single_x_bounds"
-                    )
-                with sx2:
-                    top_pct, bottom_pct = st.slider(
-                        "Vertical boundaries (%)", 0, 100, (0, 100),
-                        key="cv_single_y_bounds"
-                    )
-                x1 = int(W * left_pct / 100)
-                x2 = int(W * right_pct / 100)
-                y1 = int(H * top_pct / 100)
-                y2 = int(H * bottom_pct / 100)
-                if x2 <= x1 or y2 <= y1:
-                    st.error("Please set valid ROI boundaries: right must be greater than left, and bottom greater than top.")
-                    st.stop()
-                roi[:] = False
-                roi[y1:y2, x1:x2] = True
-                roi_label = "Slider-defined rectangular ROI"
-                st.image(original.crop((x1, y1, x2, y2)), caption="Selected slider ROI", use_container_width=True)
-            elif roi_choice.startswith("Apple"):
-                if not CANVAS_AVAILABLE:
-                    st.error("The drawing canvas is unavailable. Confirm streamlit-drawable-canvas is installed in requirements.txt.")
+                        st.markdown(f"**Your image pattern:** {pattern}")
+                    st.caption(f"Reference images compared: {len(matches)} · The app does not display a gallery of matched filenames.")
                 else:
-                    display_scale = min(1000/W, 760/H, 1.0)
-                    display_w, display_h = max(1, int(W*display_scale)), max(1, int(H*display_scale))
-                    bg = original.resize((display_w, display_h), Image.Resampling.LANCZOS)
-                    st.caption("Draw a continuous closed outline. The Apple Pencil line is shown on the canvas while you draw. Close the outline to fill and apply the ROI.")
-                    cr = st_canvas(fill_color="rgba(255,0,180,0.18)", stroke_width=3, stroke_color="#ff00b4", background_image=bg,
-                                   update_streamlit=True, height=display_h, width=display_w, drawing_mode="freedraw", display_toolbar=True,
-                                   key=f"cv_single_pencil_{hashlib.sha256(f.getvalue()).hexdigest()[:10]}")
-                    canvas_pixels = safe_canvas_image_data(cr)
-                    if canvas_pixels is not None:
-                        drawn = canvas_pixels[:, :, :3].astype(np.int16)
-                        base = np.asarray(bg).astype(np.int16)
-                        edges = np.max(np.abs(drawn-base), axis=2) > 35
-                        if int(edges.sum()) > 12:
-                            edge_img = Image.fromarray((edges*255).astype(np.uint8), mode="L").filter(ImageFilter.MaxFilter(5))
-                            flood_img = edge_img.copy()
-                            corners = [(0,0),(display_w-1,0),(0,display_h-1),(display_w-1,display_h-1)]
-                            corner = min(corners, key=lambda pt: flood_img.getpixel(pt))
-                            ImageDraw.floodfill(flood_img, corner, 128, thresh=0)
-                            filled = np.asarray(flood_img) != 128
-                            if int(filled.sum()) > max(30, int(edges.sum() * 1.5)):
-                                roi = np.asarray(Image.fromarray((filled*255).astype(np.uint8), mode="L").resize((W,H), Image.Resampling.NEAREST)) > 0
-                                roi_label = "Apple Pencil freehand ROI"
-                                st.success(f"ROI selected: {int(roi.sum()):,} pixels.")
-                                st.image(np.where(roi,255,0).astype(np.uint8), caption="Applied ROI · white = selected", use_container_width=True)
-                            else:
-                                st.info("Your line is visible. Close the outline to create a filled ROI.")
-                        else:
-                            st.info("Draw with Apple Pencil or finger. The stroke appears on the canvas as you draw.")
+                    st.warning("No eligible Crystal Violet / biofilm reference images were available for comparison. Check that the bucket contains accessible image files in the relevant source folders.")
 
-            detected = colour_mask & roi
-            mask = Image.fromarray(np.where(detected, 0, 255).astype(np.uint8), mode="L")
-            overlay = rgb.copy()
-            overlay[detected] = (255, 30, 180)
-            roi_px = int(roi.sum())
-            stain_px = int(detected.sum())
-            coverage = 100*stain_px/roi_px if roi_px else 0.0
-            stained_rgb = rgb[detected]
-            stained_hsv = hsv[detected]
-            gray = np.asarray(original.convert("L"))[detected]
-            mrgb = stained_rgb.mean(axis=0) if stain_px else np.zeros(3)
-            mhsv = stained_hsv.mean(axis=0) if stain_px else np.zeros(3)
-            mgray = float(gray.mean()) if stain_px else 0.0
-            st.subheader("5 · Image, mask and overlay")
-            p1, p2, p3 = st.columns(3)
-            p1.image(original, caption="Original", use_container_width=True)
-            p2.image(mask, caption="Mask: black = detected stained area", use_container_width=True)
-            p3.image(overlay, caption="Overlay: pink = detected stained area", use_container_width=True)
-            st.subheader("6 · Detailed measurements")
-            a, b, c, d = st.columns(4)
-            a.metric("Stained coverage", f"{coverage:.2f}%")
-            b.metric("Stained pixels", f"{stain_px:,}")
-            c.metric("ROI pixels", f"{roi_px:,}")
-            d.metric("Mean stained intensity", f"{mgray:.1f}/255")
-            details = [("Image width", W, "px"), ("Image height", H, "px"), ("ROI pixels", roi_px, "pixels"), ("Detected stained pixels", stain_px, "pixels"), ("Stained coverage", coverage, "%"), ("Mean stained grayscale intensity", mgray, "0–255"), ("ROI selection", roi_label, "")]
-            ddf = pd.DataFrame(details, columns=["Measurement", "Value", "Unit"])
-            st.dataframe(ddf, use_container_width=True, hide_index=True)
-            st.subheader("7 · Physical scale calibration")
-            k1, k2 = st.columns(2)
-            with k1:
-                known_um = st.number_input("Known distance (µm)", min_value=0.0, value=0.0, step=0.5, format="%.5f", key="known_um")
-            with k2:
-                known_px = st.number_input("Pixels spanning that distance", min_value=0.0, value=0.0, step=1.0, format="%.2f", key="known_px")
-            um_px = known_um/known_px if known_um > 0 and known_px > 0 else None
-            roi_area = roi_px*um_px**2 if um_px else None
-            stain_area = stain_px*um_px**2 if um_px else None
-            if um_px:
-                st.success(f"Calibration: {um_px:.7g} µm/px")
-                st.write({"ROI area": f"{roi_area:.6g} µm²", "Detected stained area": f"{stain_area:.6g} µm²"})
-            else:
-                st.info("No scale calibration supplied. Physical dimensions remain unavailable.")
-            st.subheader("8 · Link to sample and save")
-            sid = st.selectbox("Sample ID", sample_options(), key="cv_sample_link")
-            analysis_note = st.text_input("Analysis notes (optional)", key="cv_analysis_note_single")
-            if st.button("Save analysis to Research Results", type="primary", key="save_single_cv"):
-                sample = rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?", (sid,))[0] if sid != "Not linked" else {}
-                digest = hashlib.sha256(f.getvalue()).hexdigest()
-                execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_r,mean_g,mean_b,mean_hue,mean_saturation,mean_value,mean_gray,um_per_pixel,roi_area_um2,stained_area_um2,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (None if sid == "Not linked" else sid, f.name, digest, str(date.today()), sample.get("organism", "Not specified"), sample.get("treatment_group", "Unassigned"), roi_label, W, H, roi_px, stain_px, roi_px-stain_px, coverage, hue_range[0], hue_range[1], min_sat, max_bright, float(mrgb[0]), float(mrgb[1]), float(mrgb[2]), float(mhsv[0]), float(mhsv[1]), float(mhsv[2]), mgray, um_px, roi_area, stain_area, analysis_note, f.getvalue(), image_bytes(mask), image_bytes(Image.fromarray(overlay))))
-                st.success("Analysis saved to the local research database.")
-            st.download_button("Download detailed measurements CSV", csv_download(ddf), "BIOFILM360PZ_CV_measurements.csv", "text/csv")
-            st.download_button("Download black-stain / white-background mask", image_bytes(mask), "BIOFILM360PZ_CV_mask.png", "image/png")
-            st.download_button("Download detection overlay", image_bytes(Image.fromarray(overlay)), "BIOFILM360PZ_CV_overlay.png", "image/png")
-
-        st.divider()
-        show_dataset_comparison(f.getvalue(), "Crystal Violet / biofilm", "crystal_violet")
+            st.subheader("6 · Save research result")
+            sid=st.selectbox("Link to research sample",sample_options(),key="cv_sample_link_updated")
+            note=st.text_input("Research notes (optional)",key="cv_notes_updated")
+            if st.button("Save Crystal Violet analysis",key="cv_save_updated"):
+                sample=rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?",(sid,))[0] if sid!="Not linked" else {}
+                digest=hashlib.sha256(raw).hexdigest()
+                execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_gray,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,250,mean_gray,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
+                st.success("Crystal Violet analysis saved to Research Results.")
+            st.download_button("Download measurements CSV",csv_download(measurements),"MICROSCOPE360_CV_measurements.csv","text/csv")
+            st.download_button("Download black-and-white mask",image_bytes(Image.fromarray(bw_mask,mode="L")),"MICROSCOPE360_CV_mask.png","image/png")
+        except Exception as exc:
+            st.error(f"Crystal Violet analysis failed: {type(exc).__name__}: {exc}")
 
 # -------------------- MICROSCOPY & MORPHOLOGY --------------------
 elif page == "Microscopy & Morphology":
-    st.title("Microscopy & Morphology")
-    st.write(
-        "Upload a microscopy image and save a structured observation. "
-        "Morphology is descriptive and cannot independently confirm species."
-    )
-
-    # Safely add new columns to databases created by earlier app versions.
+    st.title("Microscopy & Morphology · Organism Differential")
+    st.write("Upload a stained microscopy image. The module extracts basic visual descriptors, compares it with a cached sample of microscopy images in your private cloud dataset, and reports organism candidates rather than a gallery of matching filenames.")
+    st.warning("Image similarity and morphology are screening evidence only. Morphology and Gram reaction cannot independently confirm genus or species; confirm with validated laboratory methods.")
     with db() as con:
-        micro_cols = {
-            r[1] for r in con.execute("PRAGMA table_info(microscopy)").fetchall()
-        }
-        migrations = {
-            "image_blob": "BLOB",
-            "microscope_type": "TEXT",
-            "magnification": "TEXT",
-            "scale_bar": "TEXT",
-            "image_quality": "TEXT",
-            "organism_group": "TEXT",
-        }
-        for column, column_type in migrations.items():
-            if column not in micro_cols:
-                con.execute(
-                    f"ALTER TABLE microscopy ADD COLUMN {column} {column_type}"
-                )
-
-    st.subheader("1. Upload and inspect image")
-    uploaded = st.file_uploader(
-        "Upload microscopy image",
-        type=["jpg", "jpeg", "png", "tif", "tiff"],
-        key="micro_image_upload",
-    )
-
-    image_data = None
-    image_name = ""
-    image_width = None
-    image_height = None
-
-    if uploaded is not None:
-        image_data = uploaded.getvalue()
-        image_name = uploaded.name
+        existing_micro_cols={r[1] for r in con.execute("PRAGMA table_info(microscopy)").fetchall()}
+        if "organism_group" not in existing_micro_cols:
+            con.execute("ALTER TABLE microscopy ADD COLUMN organism_group TEXT")
+    uploaded=st.file_uploader("Upload stained microscopy image",type=["jpg","jpeg","png","tif","tiff"],key="morph_cloud_upload")
+    if uploaded:
+        raw=uploaded.getvalue()
         try:
-            preview = ImageOps.exif_transpose(
-                Image.open(BytesIO(image_data))
-            )
-            image_width, image_height = preview.size
-            st.image(preview, caption=image_name, use_container_width=True)
-            st.write({
-                "Filename": image_name,
-                "Format": preview.format or image_name.split(".")[-1].upper(),
-                "Width": f"{image_width:,} px",
-                "Height": f"{image_height:,} px",
-                "Total pixels": f"{image_width * image_height:,}",
-                "File size": f"{len(image_data):,} bytes",
-            })
+            im=ImageOps.exif_transpose(Image.open(BytesIO(raw))).convert("RGB")
+            arr=np.asarray(im)
+            st.image(im,caption=f"Uploaded image · {im.width:,} × {im.height:,} px",use_container_width=True)
+            st.subheader("1 · Image-derived morphology")
+            organism_group=st.selectbox("Organism group",["Bacterium","Fungus / yeast","Unknown"],key="morph_group_updated")
+            gram=st.selectbox("Gram-stain interpretation (select from the slide)",["Not specified","Gram-positive","Gram-negative","Acid-fast / special stain","Not a Gram stain"],key="morph_gram_updated")
+            arrangement=st.selectbox("Observed arrangement",["Not specified","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable"],key="morph_arrangement_updated")
+            if OPENCV_AVAILABLE:
+                gray=cv2.cvtColor(arr,cv2.COLOR_RGB2GRAY)
+                gray=cv2.GaussianBlur(gray,(3,3),0)
+                _,th1=cv2.threshold(gray,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
+                _,th2=cv2.threshold(gray,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+                binary=th1 if np.mean(th1>0)<0.5 else th2
+                binary=cv2.morphologyEx(binary,cv2.MORPH_OPEN,np.ones((3,3),np.uint8),iterations=1)
+                nlab,labels,stats,cent=cv2.connectedComponentsWithStats(binary,connectivity=8)
+                areas=[]; ratios=[]; circular=[]
+                for i in range(1,nlab):
+                    x,y,w,h,area=[int(v) for v in stats[i]]
+                    if 5<=area<=max(5,int(arr.shape[0]*arr.shape[1]*0.02)):
+                        areas.append(area); ratios.append(max(w,h)/max(1,min(w,h)))
+                        comp=(labels[y:y+h,x:x+w]==i).astype(np.uint8)*255
+                        contours,_=cv2.findContours(comp,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+                        per=cv2.arcLength(contours[0],True) if contours else 0
+                        circular.append((4*np.pi*area/(per*per)) if per>0 else 0)
+                if areas:
+                    round_fraction=float(np.mean([r<1.45 for r in ratios]))
+                    rod_fraction=float(np.mean([r>=1.7 for r in ratios]))
+                    if round_fraction>=0.65: shape="Cocci / round-cell predominant"
+                    elif rod_fraction>=0.55: shape="Bacilli / rod-like predominant"
+                    else: shape="Mixed, oval or indeterminate cell shapes"
+                    st.write({"Automated shape descriptor":shape,"Detected image objects":len(areas),"Round-object fraction":f"{round_fraction*100:.1f}%","Rod-like fraction":f"{rod_fraction*100:.1f}%"})
+                else:
+                    shape="Indeterminate from automatic segmentation"
+                    st.info("The image did not yield enough separable objects for a reliable shape summary. Check focus, stain contrast and magnification.")
+            else:
+                shape="Image descriptor unavailable (OpenCV not installed)"
+                st.info("Install opencv-python-headless in requirements.txt to enable automated shape descriptors.")
+
+            st.subheader("2 · Cloud dataset comparison")
+            if st.button("Analyse against cloud microscopy dataset",type="primary",key="morph_cloud_compare_updated"):
+                with st.spinner("Comparing image descriptors with the cloud reference sample…"):
+                    matches=compare_with_cloud_image(raw,"microscopy")
+                labelled=[m for m in matches if m.get("organism")]
+                if labelled:
+                    votes={}
+                    for item in labelled[:15]:
+                        votes[item["organism"]]=votes.get(item["organism"],0)+item["similarity"]
+                    ranked=sorted(votes.items(),key=lambda z:z[1],reverse=True)[:5]
+                    total=sum(v for _,v in ranked) or 1
+                    st.markdown("**Most likely cloud-reference organism candidates**")
+                    for name,score in ranked[:3]:
+                        st.write(f"- **{name}** — {100*score/total:.1f}% of the weighted support among the leading labelled reference candidates")
+                    st.caption(f"Visual comparison used {len(matches)} cached cloud reference images. These percentages are relative similarity support, not organism probabilities or diagnostic confidence.")
+                else:
+                    st.warning("Cloud images were accessible, but their object paths did not contain enough organism labels to produce a labelled organism differential. The morphology descriptor and educational differential below remain available.")
+                st.session_state["morph_cloud_compared"] = True
+                st.session_state["morph_cloud_matches"] = matches
+
+            st.subheader("3 · Likely organism differential")
+            candidates=[]
+            is_cocci=("Cocci" in shape)
+            is_bacilli=("Bacilli" in shape)
+            if organism_group=="Fungus / yeast":
+                shape = "Yeast / fungal morphology (review budding, pseudohyphae and hyphae)"
+                if arrangement in ("Budding yeast","Pseudohyphae","Hyphae"):
+                    candidates=[("Candida albicans",f"Fungal morphology selected: {arrangement.lower()}; other yeasts and fungi may overlap")]
+                else:
+                    candidates=[("Candida albicans","A main project organism; review budding yeast and pseudohyphal forms, then confirm with validated fungal identification"),("Other Candida / yeast species","Morphology overlaps; species-level identification requires additional tests")]
+            elif is_cocci and gram=="Gram-negative" and arrangement=="Pairs / diplococci":
+                candidates=[("Neisseria gonorrhoeae","Gram-negative diplococcus; gonococcus is a key differential"),("Neisseria meningitidis","Gram-negative diplococcus; morphology overlaps with other Neisseria")]
+            elif is_cocci and gram=="Gram-positive" and arrangement=="Clusters":
+                candidates=[("Staphylococcus aureus","Gram-positive cocci commonly arranged in clusters"),("Staphylococcus epidermidis","Gram-positive clustered cocci; species requires confirmation")]
+            elif is_cocci and gram=="Gram-positive" and arrangement=="Chains":
+                candidates=[("Streptococcus spp.","Gram-positive cocci in chains"),("Enterococcus faecalis","Gram-positive cocci that may occur in pairs or short chains")]
+            elif is_bacilli and gram=="Gram-negative":
+                candidates=[("Escherichia coli","Gram-negative bacillus"),("Klebsiella pneumoniae","Gram-negative bacillus"),("Pseudomonas aeruginosa","Gram-negative bacillus")]
+            elif is_bacilli and gram=="Gram-positive":
+                candidates=[("Bacillus spp.","Gram-positive rod; spore status and other tests matter"),("Listeria monocytogenes","Gram-positive rod; morphology alone is not specific")]
+            else:
+                candidates=[("Insufficient specificity for a narrow organism differential","Use the stain, arrangement, colony characteristics and confirmatory tests")]
+            for name,desc in candidates:
+                st.markdown(f"- **{name}** — {desc}")
+            st.caption("A gonococcus-like appearance supports a Neisseria differential but does not prove N. gonorrhoeae. Species identification requires appropriate confirmatory testing.")
+
+            st.subheader("4 · Organism reference information")
+            ref_info={
+                "Neisseria gonorrhoeae":"Gram-negative diplococcus associated with gonorrhoea. Microscopy may support a presumptive differential in an appropriate specimen, but confirmation requires validated molecular or culture-based testing.",
+                "Neisseria meningitidis":"Gram-negative diplococcus associated with meningococcal disease. Morphology overlaps with other Neisseria and is not species-specific.",
+                "Staphylococcus aureus":"Gram-positive cocci, typically in clusters. A common research organism for biofilm formation and treatment-response studies; species confirmation requires additional tests.",
+                "Escherichia coli":"Gram-negative bacillus. Cell shape and Gram reaction are shared by many organisms and cannot identify E. coli alone.",
+                "Candida albicans":"A yeast that may show budding cells, pseudohyphae and hyphae depending on conditions. It is a fungus, not a bacterium.",
+                "Streptococcus spp.":"Gram-positive cocci commonly arranged in chains or pairs. Species identification requires additional testing.",
+                "Enterococcus faecalis":"Gram-positive cocci often seen in pairs or short chains. Morphology is not sufficient for species confirmation.",
+                "Klebsiella pneumoniae":"Gram-negative bacillus, often encapsulated. Its appearance overlaps with several other Gram-negative rods.",
+                "Pseudomonas aeruginosa":"Gram-negative bacillus. Morphology alone cannot distinguish it from other Gram-negative rods.",
+                "Bacillus spp.":"Gram-positive rods; some species form spores. Species-level identification requires additional evidence.",
+                "Listeria monocytogenes":"Gram-positive rod. Its small-rod appearance is not uniquely diagnostic.",
+                "Staphylococcus epidermidis":"Gram-positive cocci in clusters; can be part of skin flora and may form biofilms on surfaces.",
+            }
+            for name,_ in candidates:
+                if name in ref_info:
+                    with st.expander(name): st.write(ref_info[name])
+
+            st.subheader("5 · Save microscopy observation")
+            with st.form("morph_save_updated",clear_on_submit=False):
+                organism_save=st.selectbox("Organism label for your record",list(dict.fromkeys(["Unknown / unidentified organism"]+MAIN_ORGANISMS+[x[0] for x in candidates])),key="morph_save_org")
+                note=st.text_area("Observation notes",key="morph_save_note")
+                if st.form_submit_button("Save microscopy observation"):
+                    execute("INSERT INTO microscopy (filename,organism,stain,morphology,arrangement,gram_result,notes,image_blob,organism_group) VALUES (?,?,?,?,?,?,?,?,?)",
+                            (uploaded.name,organism_save,"Gram stain" if gram in ("Gram-positive","Gram-negative") else gram,shape,arrangement,gram,note,raw,organism_group))
+                    st.success("Microscopy observation saved.")
         except Exception as exc:
-            st.error(f"Could not read this image: {exc}")
-            image_data = None
-            image_name = ""
-
-    if image_data is not None:
-        show_dataset_comparison(image_data, "Microscopy / morphology", "morphology")
-
-    st.divider()
-    st.subheader("2. Record microscopy observations")
-
-    organism_options = [
-        "Staphylococcus aureus",
-        "Escherichia coli",
-        "Candida albicans",
-        "Bacillus subtilis",
-        "Pseudomonas aeruginosa",
-        "Enterococcus faecalis",
-        "Klebsiella pneumoniae",
-        "Other / custom organism",
-        "Unknown / unidentified organism",
-    ]
-
-    with st.form("micro_form_corrected", clear_on_submit=True):
-        sample_id = st.selectbox(
-            "Link to research sample",
-            sample_options(),
-            key="micro_sample_link",
-        )
-
-        organism_group = st.selectbox(
-            "Organism group",
-            ["Bacterium", "Fungus", "Other / unknown"],
-            key="micro_organism_group",
-        )
-
-        organism_choice = st.selectbox(
-            "Organism",
-            organism_options,
-            key="micro_organism_choice",
-        )
-
-        custom_organism = ""
-        if organism_choice == "Other / custom organism":
-            custom_organism = st.text_input(
-                "Enter organism name",
-                key="micro_custom_organism",
-            )
-
-        organism = (
-            custom_organism.strip()
-            if organism_choice == "Other / custom organism"
-            else organism_choice
-        )
-
-        c1, c2 = st.columns(2)
-        with c1:
-            stain = st.selectbox(
-                "Staining / imaging method",
-                [
-                    "Gram stain",
-                    "Crystal violet",
-                    "Methylene blue",
-                    "Lactophenol cotton blue",
-                    "Other stain",
-                    "Unstained / bright-field",
-                    "Phase contrast",
-                    "Unknown",
-                ],
-                key="micro_stain",
-            )
-            morphology = st.selectbox(
-                "Observed morphology",
-                [
-                    "Cocci",
-                    "Bacilli",
-                    "Coccobacilli",
-                    "Curved / spiral bacteria",
-                    "Yeast cells",
-                    "Budding yeast",
-                    "Pseudohyphae",
-                    "Hyphae",
-                    "Mixed morphology",
-                    "Other / unclear",
-                ],
-                key="micro_morphology",
-            )
-            arrangement = st.selectbox(
-                "Cell arrangement",
-                [
-                    "Single",
-                    "Pairs / diplococci",
-                    "Chains",
-                    "Clusters",
-                    "Tetrads",
-                    "Palisades",
-                    "Not applicable / unclear",
-                ],
-                key="micro_arrangement",
-            )
-
-        with c2:
-            gram_result = st.selectbox(
-                "Gram reaction / staining appearance",
-                [
-                    "Gram-positive",
-                    "Gram-negative",
-                    "Variable / mixed",
-                    "Not assessed / not applicable",
-                ],
-                key="micro_gram_result",
-            )
-            microscope_type = st.selectbox(
-                "Microscope / imaging method",
-                [
-                    "Bright-field light microscope",
-                    "Phase-contrast microscope",
-                    "Fluorescence microscope",
-                    "Other",
-                    "Not recorded",
-                ],
-                key="micro_microscope_type",
-            )
-            magnification = st.selectbox(
-                "Total magnification",
-                [
-                    "40×",
-                    "100×",
-                    "400×",
-                    "1000×",
-                    "Other / not recorded",
-                ],
-                key="micro_magnification",
-            )
-            scale_bar = st.text_input(
-                "Scale bar (e.g. 10 µm; leave blank if absent)",
-                key="micro_scale_bar",
-            )
-            image_quality = st.selectbox(
-                "Image quality",
-                [
-                    "Good",
-                    "Acceptable",
-                    "Poor / out of focus",
-                    "Not assessed",
-                ],
-                key="micro_image_quality",
-            )
-
-        notes = st.text_area(
-            "Observation notes",
-            key="micro_observation_notes",
-            placeholder=(
-                "Describe visible structures, distribution, clustering, "
-                "biofilm-like material, limitations, or uncertainty."
-            ),
-        )
-
-        save_record = st.form_submit_button(
-            "Save microscopy record",
-            type="primary",
-        )
-
-    if save_record:
-        if organism_choice == "Other / custom organism" and not organism:
-            st.error("Enter the custom organism name before saving.")
-        else:
-            image_type = (
-                "Fungal microscopy"
-                if organism_group == "Fungus"
-                else "Bacterial microscopy"
-                if organism_group == "Bacterium"
-                else "Other"
-            )
-            linked_sample = (
-                None if sample_id == "Not linked" else sample_id
-            )
-
-            # Save the microscopy record and, when present, its image-library
-            # copy in the same SQLite transaction.
-            with db() as con:
-                con.execute(
-                    """ INSERT INTO microscopy ( sample_id, filename, organism, stain, morphology, arrangement, gram_result, notes, image_blob, microscope_type, magnification, scale_bar, image_quality, organism_group ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) """,
-                    (
-                        linked_sample,
-                        image_name,
-                        organism,
-                        stain,
-                        morphology,
-                        arrangement,
-                        gram_result,
-                        notes.strip(),
-                        image_data,
-                        microscope_type,
-                        magnification,
-                        scale_bar.strip(),
-                        image_quality,
-                        organism_group,
-                    ),
-                )
-
-                if image_data is not None:
-                    with Image.open(BytesIO(image_data)) as saved_image:
-                        saved_image = ImageOps.exif_transpose(saved_image)
-                        width, height = saved_image.size
-
-                    con.execute(
-                        """ INSERT INTO image_library ( filename, image_type, sample_id, notes, width, height, image_blob ) VALUES (?, ?, ?, ?, ?, ?, ?) """,
-                        (
-                            image_name,
-                            image_type,
-                            linked_sample,
-                            "Saved automatically from Microscopy & Morphology",
-                            width,
-                            height,
-                            image_data,
-                        ),
-                    )
-
-            st.success("Microscopy record saved successfully.")
-            if image_data is not None:
-                st.success("The uploaded image was also added to the Image Library.")
-
-    st.divider()
-    st.subheader("3. Saved microscopy records")
-
-    microscopy_records = rows(
-        """ SELECT id, sample_id, filename, organism, organism_group, stain, morphology, arrangement, gram_result, microscope_type, magnification, scale_bar, image_quality, notes, created_at FROM microscopy ORDER BY id DESC """
-    )
-
-    if not microscopy_records:
-        st.info("No microscopy observations have been saved yet.")
-    else:
-        microscopy_df = pd.DataFrame(microscopy_records)
-        microscopy_df = microscopy_df.rename(columns={
-            "id": "Record ID",
-            "sample_id": "Sample ID",
-            "filename": "Image",
-            "organism": "Organism",
-            "organism_group": "Organism group",
-            "stain": "Staining / imaging method",
-            "morphology": "Morphology",
-            "arrangement": "Arrangement",
-            "gram_result": "Gram reaction",
-            "microscope_type": "Microscope",
-            "magnification": "Magnification",
-            "scale_bar": "Scale bar",
-            "image_quality": "Image quality",
-            "notes": "Notes",
-            "created_at": "Created at",
-        })
-
-        st.dataframe(
-            microscopy_df,
-            use_container_width=True,
-            hide_index=True,
-        )
-
-        st.download_button(
-            "Download microscopy records CSV",
-            data=csv_download(microscopy_df),
-            file_name="BIOFILM360PZ_microscopy_records.csv",
-            mime="text/csv",
-        )
-
-        record_ids = [
-            int(record["id"]) for record in microscopy_records
-        ]
-        selected_record_id = st.selectbox(
-            "Choose a saved microscopy record to view its image",
-            record_ids,
-            key="micro_saved_record_view",
-        )
-
-        selected_record = rows(
-            "SELECT * FROM microscopy WHERE id = ?",
-            (selected_record_id,),
-        )[0]
-
-        if selected_record.get("image_blob"):
-            st.image(
-                Image.open(BytesIO(selected_record["image_blob"])),
-                caption=selected_record.get("filename") or "Microscopy image",
-                use_container_width=True,
-            )
-            st.download_button(
-                "Download original microscopy image",
-                data=selected_record["image_blob"],
-                file_name=(
-                    selected_record.get("filename")
-                    or f"microscopy_record_{selected_record_id}.png"
-                ),
-                mime="application/octet-stream",
-                key=f"micro_download_{selected_record_id}",
-            )
-        else:
-            st.info("This record has no image attached.")
-
-    st.divider()
-    st.subheader("4. Delete a microscopy record")
-    st.caption(
-        "Choose a saved record to inspect its attached image before deleting. "
-        "Deleting this observation will not remove its separate copy from the Image Library."
-    )
-
-    deletion_records = rows(
-        "SELECT id, sample_id, filename, organism FROM microscopy ORDER BY id DESC"
-    )
-
-    if deletion_records:
-        deletion_labels = {
-            f"Record #{record['id']} · {record.get('sample_id') or 'Unlinked'} · "
-            f"{record.get('organism') or 'Unknown organism'} · "
-            f"{record.get('filename') or 'No image'}": int(record['id'])
-            for record in deletion_records
-        }
-        selected_delete_label = st.selectbox(
-            "Select the record you want to delete",
-            list(deletion_labels.keys()),
-            key="micro_delete_record_choice",
-        )
-        selected_delete_id = deletion_labels[selected_delete_label]
-        selected_delete_record = rows(
-            "SELECT image_blob, filename FROM microscopy WHERE id = ?",
-            (selected_delete_id,),
-        )
-
-        if selected_delete_record and selected_delete_record[0].get("image_blob"):
-            st.image(
-                Image.open(BytesIO(selected_delete_record[0]["image_blob"])),
-                caption=(
-                    "Image attached to selected record: "
-                    + (selected_delete_record[0].get("filename") or f"Record #{selected_delete_id}")
-                ),
-                use_container_width=True,
-            )
-        else:
-            st.info("The selected microscopy record has no attached image.")
-
-        confirm_delete = st.checkbox(
-            f"I confirm that I want to permanently delete microscopy record #{selected_delete_id}.",
-            key="micro_confirm_delete_record",
-        )
-        if st.button(
-            "Delete selected microscopy record",
-            type="primary",
-            disabled=not confirm_delete,
-            key="micro_delete_record_button",
-        ):
-            with db() as con:
-                con.execute(
-                    "DELETE FROM microscopy WHERE id = ?",
-                    (selected_delete_id,),
-                )
-            st.success(f"Microscopy record #{selected_delete_id} was deleted.")
-            st.rerun()
-    else:
-        st.info("There are no microscopy records available to delete.")
-
-    st.caption(
-        "Microscopy morphology is descriptive. Do not use appearance alone "
-        "to confirm species identity; use validated identification methods."
-    )
+            st.error(f"Microscopy analysis failed: {type(exc).__name__}: {exc}")
 
 # -------------------- ORGANISM DATABASE --------------------
 elif page == "Organism Database":
@@ -2306,211 +1802,7 @@ elif page == "About the Project":
     st.title("About MICRO-SCOPE360")
     st.write("MICRO-SCOPE360 is an integrated microbiology platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
     st.subheader("Measurement interpretation")
-    st.markdown(""" - Crystal Violet stained-area percentage is a threshold-based image metric. - Crystal Violet staining does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a known scale is supplied. - Area conversion assumes square pixels and a valid image calibration. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. """)
-    st.subheader("Dataset comparison and limitations")
-    st.markdown(""" - Crystal Violet Analysis and Microscopy & Morphology include an optional non-AI comparison with reference images in the connected cloud dataset. - The initial comparison uses colour-distribution and texture descriptors to rank visually similar reference images; it is not a trained AI model. - Similarity scores are not probabilities and cannot establish organism identity, Gram reaction, viability, biofilm thickness or treatment efficacy. - Results depend on dataset coverage, staining, image quality, magnification and acquisition conditions. - Validate comparisons against manually reviewed reference images before drawing research conclusions. """)
+    st.markdown(""" - Crystal Violet stained-area percentage is an image-derived metric and does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a valid image calibration is supplied. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. - Cloud reference comparison is a visual similarity aid, not a trained AI model or diagnostic classifier. """)
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
-
-
-
-# ============================================================
-# MICROSCOPE360 — HUGGING FACE CLOUD STORAGE TEST
-# ============================================================
-
-if st.sidebar.button("Test Cloud Storage", key="hf_storage_test"):
-
-    try:
-        # 1. Read credentials from Streamlit Secrets
-        cfg = st.secrets["hf_s3"]
-
-        endpoint_url = cfg["endpoint_url"]
-        bucket = cfg["bucket_name"]
-
-        # 2. Establish S3 connection
-        s3 = boto3.client(
-            "s3",
-            endpoint_url=endpoint_url,
-            aws_access_key_id=cfg["aws_access_key_id"],
-            aws_secret_access_key=cfg["aws_secret_access_key"],
-            config=Config(
-                region_name="us-east-1",
-                s3={"addressing_style": "path"},
-                request_checksum_calculation="when_required",
-                response_checksum_validation="when_required",
-            ),
-        )
-
-        st.info("Connecting to Hugging Face storage...")
-
-        # 3. Create object-listing paginator
-        paginator = s3.get_paginator("list_objects_v2")
-
-        image_extensions = (
-            ".jpg", ".jpeg", ".png", ".tif", ".tiff",
-            ".bmp", ".webp"
-        )
-
-        image_file = None
-        total_checked = 0
-
-        # 4. Search for an image in the bucket
-        for page in paginator.paginate(
-            Bucket=bucket,
-            PaginationConfig={
-                "MaxItems": 500,
-                "PageSize": 100
-            }
-        ):
-            for item in page.get("Contents", []):
-                total_checked += 1
-                key = item["Key"]
-
-                if key.lower().endswith(image_extensions):
-                    image_file = item
-                    break
-
-            if image_file:
-                break
-
-        st.success("Hugging Face connection successful!")
-        st.write("Bucket:", bucket)
-        st.write("Objects checked:", total_checked)
-
-        # 5. Retrieve and display a test image
-        if image_file:
-
-            image_key = image_file["Key"]
-
-            st.info("Downloading test image from cloud storage...")
-
-            response = s3.get_object(
-                Bucket=bucket,
-                Key=image_key
-            )
-
-            image_bytes = response["Body"].read()
-
-            # 6. Open TIFF or other supported image format
-            with Image.open(BytesIO(image_bytes)) as original:
-
-                original.seek(0)
-                original.load()
-
-                image_format = original.format
-                image_array = np.asarray(original)
-
-                # Grayscale images, including 16-bit TIFF
-                if image_array.ndim == 2:
-
-                    image_array = image_array.astype(np.float32)
-                    image_array = np.nan_to_num(image_array)
-
-                    low, high = np.percentile(
-                        image_array, [1, 99]
-                    )
-
-                    if high > low:
-                        image_array = (
-                            (image_array - low)
-                            * 255.0 / (high - low)
-                        )
-                    else:
-                        image_array = np.zeros_like(image_array)
-
-                    image_array = np.clip(
-                        image_array, 0, 255
-                    ).astype(np.uint8)
-
-                    display_image = Image.fromarray(
-                        image_array
-                    ).convert("RGB")
-
-                # RGB or RGBA images
-                elif (
-                    image_array.ndim == 3
-                    and image_array.shape[-1] in (3, 4)
-                ):
-
-                    image_array = image_array.astype(np.float32)
-                    image_array = np.nan_to_num(image_array)
-
-                    low, high = np.percentile(
-                        image_array, [1, 99]
-                    )
-
-                    if high > low:
-                        image_array = (
-                            (image_array - low)
-                            * 255.0 / (high - low)
-                        )
-
-                    image_array = np.clip(
-                        image_array, 0, 255
-                    ).astype(np.uint8)
-
-                    display_image = Image.fromarray(
-                        image_array
-                    ).convert("RGB")
-
-                # Unusual or multi-channel TIFF images
-                else:
-
-                    if image_array.ndim == 3:
-                        image_array = image_array[:, :, 0]
-
-                    image_array = image_array.astype(np.float32)
-                    image_array = np.nan_to_num(image_array)
-
-                    low, high = np.percentile(
-                        image_array, [1, 99]
-                    )
-
-                    if high > low:
-                        image_array = (
-                            (image_array - low)
-                            * 255.0 / (high - low)
-                        )
-                    else:
-                        image_array = np.zeros_like(image_array)
-
-                    image_array = np.clip(
-                        image_array, 0, 255
-                    ).astype(np.uint8)
-
-                    display_image = Image.fromarray(
-                        image_array
-                    ).convert("RGB")
-
-            # 7. Show retrieval information
-            st.success("Cloud image retrieval successful!")
-
-            st.write("Retrieved file:", image_key)
-            st.write("Image dimensions:", display_image.size)
-            st.write("Image format:", image_format)
-            st.write("Downloaded size:", len(image_bytes), "bytes")
-
-            # 8. Display the image
-            st.image(
-                display_image,
-                caption="MICROSCOPE360 — Image retrieved from cloud storage",
-                use_container_width=True
-            )
-
-        else:
-
-            st.warning(
-                "Bucket access works, but no supported image "
-                "was found among the first 500 objects checked."
-            )
-
-    except Exception as e:
-
-        st.error("Cloud storage test failed.")
-        st.exception(e)
-
-
-
-
-# M
