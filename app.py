@@ -14,6 +14,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from PIL import Image, ImageOps, ImageDraw, ImageFilter
+import boto3
+import streamlit as st
+from botocore.config import Config
 
 try:
     import cv2
@@ -2349,3 +2352,37 @@ elif page == "About the Project":
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
+
+# MICROSCOPE360 CLOUD STORAGE CONNECTION TEST
+
+if st.sidebar.button("Test Cloud Storage"):
+    try:
+        cfg = st.secrets["hf_s3"]
+
+        s3 = boto3.client(
+            "s3",
+            endpoint_url=cfg["endpoint_url"],
+            aws_access_key_id=cfg["aws_access_key_id"],
+            aws_secret_access_key=cfg["aws_secret_access_key"],
+            config=Config(
+                region_name="us-east-1",
+                s3={"addressing_style": "path"},
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
+            ),
+        )
+
+        response = s3.list_objects_v2(
+            Bucket=cfg["bucket_name"],
+            MaxKeys=1
+        )
+
+        st.success("Hugging Face connection successful!")
+
+        st.write("Bucket:", cfg["bucket_name"])
+        st.write("Connection verified: Yes")
+        st.write("Files found in first listing:",
+                 response.get("KeyCount", 0))
+
+    except Exception as e:
+        st.error(f"Storage connection failed: {e}")
