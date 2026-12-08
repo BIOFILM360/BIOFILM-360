@@ -549,53 +549,129 @@ _ORGANISM_ALIASES.update({
     "candida albicans":"Candida albicans", "candida":"Candida spp.", "aspergillus":"Aspergillus spp.",
 })
 
-def extract_cell_morphology(image_bytes):
-    """Extract coarse shape descriptors from a stained field; not species recognition."""
+def detect_gram_stain(image_bytes):
+    """Estimate purple/blue versus pink/red staining from image colour only."""
     with Image.open(BytesIO(image_bytes)) as im:
         im=ImageOps.exif_transpose(im).convert("RGB")
         im.thumbnail((900,900))
+        rgb=np.asarray(im,dtype=np.uint8)
+    hsv=np.asarray(Image.fromarray(rgb).convert("HSV"),dtype=np.uint8)
+    hue,sat,val=hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
+    chromatic=(sat>=45)&(val>=35)&(val<=250)
+    purple=chromatic&(hue>=145)&(hue<=220)
+    pink_red=chromatic&((hue>=221)|(hue<=18))
+    # RGB dominance helps reject brown/green background colour and illumination artefacts.
+    r,g,b=rgb[:,:,0].astype(np.int16),rgb[:,:,1].astype(np.int16),rgb[:,:,2].astype(np.int16)
+    purple &= (b>=g*1.03)&(r>=g*1.02)
+    pink_red &= (r>=g*1.08)&(r>=b*1.02)
+    p_count=int(purple.sum()); n_count=int(pink_red.sum())
+    total=p_count+n_count
+    p_share=100.0*p_count/total if total else 0.0
+    n_share=100.0*n_count/total if total else 0.0
+    colour_fraction=100.0*total/max(1,chromatic.size)
+    if total < max(30,int(chromatic.size*0.001)):
+        label="Uncertain / insufficient stain-colour signal"
+        gram="Not specified"
+    elif p_share>=58 and p_count>n_count*1.20:
+        label="Purple / blue dominant — Gram-positive pattern"
+        gram="Gram-positive"
+    elif n_share>=58 and n_count>p_count*1.20:
+        label="Pink / red dominant — Gram-negative pattern"
+        gram="Gram-negative"
+    else:
+        label="Mixed or ambiguous purple/pink staining"
+        gram="Not specified"
+    return {"label":label,"gram":gram,"purple_share":p_share,"pink_share":n_share,"coloured_fraction":colour_fraction}
+
+
+def extract_cell_morphology(image_bytes):
+    """Measure cell-like object geometry; descriptors are not species identification."""
+    with Image.open(BytesIO(image_bytes)) as im:
+        im=ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail((1100,1100))
         rgb=np.asarray(im)
     gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY) if OPENCV_AVAILABLE else np.asarray(Image.fromarray(rgb).convert("L"))
     if not OPENCV_AVAILABLE:
-        return {"shape_label":"Unavailable (OpenCV required)","object_count":0,"quality_label":"Not assessed","round_fraction":0.0,"rod_fraction":0.0,"median_aspect":0.0,"median_circularity":0.0,"vector":None,"mask":None}
-    blurred=cv2.GaussianBlur(gray,(3,3),0)
-    _,a=cv2.threshold(blurred,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
-    _,b=cv2.threshold(blurred,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
-    # Choose the polarity with a plausible foreground fraction, avoiding near-empty/full masks.
-    choices=[a,b]
-    plausible=[m for m in choices if 0.005 < float(np.mean(m>0)) < 0.45]
-    mask=plausible[0] if plausible else min(choices,key=lambda m:abs(float(np.mean(m>0))-0.12))
-    kernel=np.ones((3,3),np.uint8)
-    mask=cv2.morphologyEx(mask,cv2.MORPH_OPEN,kernel,iterations=1)
-    n,lab,stats,_=cv2.connectedComponentsWithStats(mask,8)
-    min_area=max(5,int(mask.size*0.000003)); max_area=max(min_area+1,int(mask.size*0.01))
-    aspects=[]; circs=[]; areas=[]
+        return {"shape_label":"Unavailable (OpenCV required)","object_count":0,"quality_label":"Not assessed","round_fraction":0.0,"rod_fraction":0.0,"median_aspect":0.0,"median_circularity":0.0,"vector":None,"mask":None,"arrangement_hint":"Not assessed"}
+
+    # Prefer colour-selective stain segmentation when the slide contains a clear
+    # purple/blue or pink/red signal; otherwise use contrast-based segmentation.
+    stain=detect_gram_stain(image_bytes)
+    hsv=cv2.cvtColor(rgb,cv2.COLOR_RGB2HSV)
+    hue,sat,val=hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
+    colour_mask=np.zeros(gray.shape,dtype=np.uint8)
+    if stain["gram"]=="Gram-positive":
+        colour_mask[((hue>=100)&(hue<=155)&(sat>=45)&(val>=35))]=255
+    elif stain["gram"]=="Gram-negative":
+        colour_mask[(((hue>=156)|(hue<=12))&(sat>=45)&(val>=35))]=255
+    colour_fraction=float(np.mean(colour_mask>0))
+    if 0.001 < colour_fraction < 0.55:
+        mask=colour_mask
+    else:
+        blurred=cv2.GaussianBlur(gray,(3,3),0)
+        _,a=cv2.threshold(blurred,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)
+        _,b=cv2.threshold(blurred,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+        plausible=[m for m in (a,b) if 0.003<float(np.mean(m>0))<0.45]
+        mask=plausible[0] if plausible else min((a,b),key=lambda m:abs(float(np.mean(m>0))-0.12))
+
+    # Remove isolated noise and gently separate touching objects without
+    # aggressively eroding small cocci.
+    k=np.ones((3,3),np.uint8)
+    mask=cv2.morphologyEx(mask,cv2.MORPH_OPEN,k,iterations=1)
+    mask=cv2.morphologyEx(mask,cv2.MORPH_CLOSE,k,iterations=1)
+    n,lab,stats,centroids=cv2.connectedComponentsWithStats(mask,8)
+    min_area=max(5,int(mask.size*0.000002)); max_area=max(min_area+1,int(mask.size*0.008))
+    aspects=[]; circs=[]; areas=[]; centres=[]; eccentricities=[]
     for i in range(1,n):
         x,y,w,h,area=[int(v) for v in stats[i]]
-        if min_area<=area<=max_area:
-            aspect=max(w,h)/max(1,min(w,h))
-            comp=(lab[y:y+h,x:x+w]==i).astype(np.uint8)*255
-            contours,_=cv2.findContours(comp,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
-            perimeter=cv2.arcLength(contours[0],True) if contours else 0
-            circularity=min(1.0,(4*np.pi*area/(perimeter*perimeter))) if perimeter>0 else 0.0
-            aspects.append(float(aspect)); circs.append(float(circularity)); areas.append(float(area/mask.size))
+        if not (min_area<=area<=max_area):
+            continue
+        aspect=max(w,h)/max(1,min(w,h))
+        comp=(lab[y:y+h,x:x+w]==i).astype(np.uint8)*255
+        contours,_=cv2.findContours(comp,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+        if not contours: continue
+        contour=max(contours,key=cv2.contourArea)
+        perimeter=cv2.arcLength(contour,True)
+        circularity=min(1.0,(4*np.pi*area/(perimeter*perimeter))) if perimeter>0 else 0.0
+        if len(contour)>=5:
+            (_, _),(ma,mi),_=cv2.fitEllipse(contour)
+            ecc=float(np.sqrt(max(0.0,1.0-(min(ma,mi)/max(ma,mi))**2))) if max(ma,mi)>0 else 0.0
+        else:
+            ecc=min(1.0,max(0.0,(aspect-1.0)/max(aspect,1.0)))
+        aspects.append(float(aspect)); circs.append(float(circularity)); areas.append(float(area)); centres.append(centroids[i]); eccentricities.append(ecc)
+
     count=len(aspects)
     if count:
-        round_fraction=float(np.mean(np.asarray(aspects)<1.45))
-        rod_fraction=float(np.mean(np.asarray(aspects)>=1.70))
-        median_aspect=float(np.median(aspects)); median_circularity=float(np.median(circs))
-        if round_fraction>=0.60: label="Cocci / round-cell predominant"
-        elif rod_fraction>=0.55: label="Bacilli / rod-like predominant"
-        elif median_aspect>=1.45: label="Mixed / oval / elongated objects"
-        else: label="Indeterminate cell shapes"
+        a=np.asarray(aspects); c=np.asarray(circs); e=np.asarray(eccentricities)
+        round_fraction=float(np.mean((a<1.45)&(c>=0.45)))
+        rod_fraction=float(np.mean(a>=1.75))
+        oval_fraction=float(np.mean((a>=1.25)&(a<1.75)&(c>=0.35)))
+        median_aspect=float(np.median(a)); median_circularity=float(np.median(c))
+        if round_fraction>=0.55: label="Cocci / round-cell predominant"
+        elif rod_fraction>=0.50: label="Bacilli / rod-like predominant"
+        elif oval_fraction>=0.45: label="Oval / coccobacillary objects"
+        else: label="Mixed / pleomorphic or indeterminate objects"
         quality="Usable segmentation" if count>=15 else "Limited segmented objects"
         density=min(1.0,count/500.0)
+        # A conservative nearest-neighbour arrangement hint. This is only a
+        # suggestion because touching cells can merge into one segmented object.
+        pts=np.asarray(centres,dtype=np.float32)
+        if len(pts)>250: pts=pts[np.linspace(0,len(pts)-1,250,dtype=int)]
+        if len(pts)>=4:
+            delta=pts[:,None,:]-pts[None,:,:]
+            dist=np.sqrt(np.sum(delta*delta,axis=2)); dist[dist==0]=np.inf
+            nn=np.min(dist,axis=1)
+            typical_diam=float(np.median(2*np.sqrt(np.asarray(areas)/np.pi)))
+            close=float(np.mean(nn<max(typical_diam*2.2,3.0)))
+            arrangement_hint="Pairs / small groups may be present" if close>=0.45 else "Mostly separated / single objects" if close<0.20 else "Grouped objects; arrangement uncertain"
+        else:
+            arrangement_hint="Insufficient objects to estimate arrangement"
     else:
-        round_fraction=rod_fraction=median_aspect=median_circularity=density=0.0
-        label="Indeterminate — insufficient segmented objects"
-        quality="Low segmentation yield"
+        round_fraction=rod_fraction=oval_fraction=median_aspect=median_circularity=density=0.0
+        label="Indeterminate — insufficient segmented objects"; quality="Low segmentation yield"
+        arrangement_hint="Not assessed"
     vector=np.asarray([round_fraction,rod_fraction,median_aspect/4.0,median_circularity,density,float(np.std(gray))/255.0],dtype=np.float32)
-    return {"shape_label":label,"object_count":count,"quality_label":quality,"round_fraction":round_fraction,"rod_fraction":rod_fraction,"median_aspect":median_aspect,"median_circularity":median_circularity,"vector":vector.tolist(),"mask":mask}
+    return {"shape_label":label,"object_count":count,"quality_label":quality,"round_fraction":round_fraction,"rod_fraction":rod_fraction,"oval_fraction":oval_fraction,"median_aspect":median_aspect,"median_circularity":median_circularity,"vector":vector.tolist(),"mask":mask,"arrangement_hint":arrangement_hint}
 
 def _cloud_manifest_labels(inventory,s3,bucket):
     """Read an uploaded review CSV when present so organism labels need not be encoded in paths."""
@@ -661,7 +737,9 @@ def get_cloud_morphology_reference_index():
 def _morphology_compatible(profile,group,gram,arrangement,observed_shape):
     if group=="Bacterium" and profile["group"]!="Bacterium": return False
     if group=="Fungus / yeast" and profile["group"]!="Fungus / yeast": return False
-    if gram in ("Gram-positive","Gram-negative","Acid-fast / special stain") and profile["gram"]!=gram: return False
+    # Gram reaction filters bacterial candidates only. Yeasts such as Candida
+    # can retain Gram stain and must be handled as a separate fungal group.
+    if profile["group"]=="Bacterium" and gram in ("Gram-positive","Gram-negative","Acid-fast / special stain") and profile["gram"]!=gram: return False
     if gram=="Not a Gram stain" and profile["group"]=="Bacterium": return False
     # Use the uploaded image's measured shape as a filter, but keep mixed/poor fields open.
     if group!="Fungus / yeast":
@@ -707,8 +785,9 @@ def compare_morphology_to_cloud(upload_bytes,group,gram,arrangement):
             continue
         distances=[float(np.linalg.norm(q-v)) for v in grouped[name]]
         distance=float(np.median(distances))
-        candidates.append({"name":name,"distance":distance,"fit":"Closer morphology alignment" if distance<=0.35 else "Partial morphology alignment" if distance<=0.70 else "Weak morphology alignment","morphology":profile["morphology"],"gram":profile["gram"],"arrangement":profile["arrangement"],"reason":f"The class is present in the cloud dataset and is compatible with the selected slide observations. Its reference morphology profile was compared with the uploaded image ({len(grouped[name])} reference images).","information":profile["information"]})
-    candidates.sort(key=lambda x:x["distance"])
+        focus_names={"Staphylococcus aureus","Escherichia coli","Candida albicans","Staphylococcus epidermidis","Streptococcus spp.","Streptococcus pneumoniae","Streptococcus pyogenes","Enterococcus faecalis","Neisseria gonorrhoeae","Neisseria meningitidis"}
+        candidates.append({"name":name,"distance":distance,"focus":name in focus_names,"fit":"Closer morphology alignment" if distance<=0.35 else "Partial morphology alignment" if distance<=0.70 else "Weak morphology alignment","morphology":profile["morphology"],"gram":profile["gram"],"arrangement":profile["arrangement"],"reason":f"The class is present in the cloud dataset and is compatible with the selected stain and morphology filters. Its reference morphology profile was compared with the uploaded image ({len(grouped[name])} reference images).","information":profile["information"]})
+    candidates.sort(key=lambda x:(not x["focus"],x["distance"]))
     # Do not show raw numeric similarity or pretend it is a probability.
     candidates=candidates[:8]
     return {"class_count":len(cloud_classes),"reference_class_count":len(grouped),"reference_image_count":len(refs),"candidates":candidates,"candidate_names":[x["name"] for x in candidates],"unprofiled_classes":unprofiled,"warnings":["The morphology profile is based on automated segmentation of image objects. Dense fields, debris, stain precipitate and low resolution can distort the measurements.","Cloud folders without a recognised organism label are not silently assigned to an organism. Review the cloud folder labels if classes are missing."]}
@@ -872,8 +951,10 @@ if page == "Home":
         image_objects = [x for x in cloud_objects if x["image"]]
         total_bytes = sum(x["size"] for x in cloud_objects)
         detected = {}
+        # Prefer the uploaded labelled review manifest; fall back to folder names.
+        manifest_labels = _cloud_manifest_labels(cloud_objects, cloud_s3_client(), st.secrets["hf_s3"]["bucket_name"])
         for obj in image_objects:
-            org = organism_from_cloud_key(obj["key"])
+            org = manifest_labels.get(obj["key"].lower()) or manifest_labels.get(Path(obj["key"]).name.lower()) or organism_from_cloud_key(obj["key"])
             if org:
                 detected[org] = detected.get(org, 0) + 1
         c1,c2,c3,c4=st.columns(4)
@@ -1171,17 +1252,40 @@ elif page == "Microscopy & Morphology":
                 with st.expander("View automatic morphology segmentation"):
                     st.image(morphology["mask"],caption="Binary segmentation used for object-shape measurements",clamp=True)
 
-            st.subheader("2 · Slide observations")
+            st.subheader("2 · Automatic stain assessment and slide observations")
+            stain_result=detect_gram_stain(raw)
+            sc1,sc2,sc3=st.columns(3)
+            sc1.metric("Automatic stain assessment", stain_result["label"])
+            sc2.metric("Purple / blue signal", f"{stain_result['purple_share']:.1f}%")
+            sc3.metric("Pink / red signal", f"{stain_result['pink_share']:.1f}%")
+            st.caption("Colour-based stain assessment is an estimate. Confirm that the image is a properly Gram-stained smear; lighting, camera white balance and background can alter colour.")
+            auto_choice={"Gram-positive":"Gram-positive","Gram-negative":"Gram-negative"}.get(stain_result["gram"],"Uncertain / mixed")
             c1,c2,c3=st.columns(3)
             with c1:
-                organism_group=st.selectbox("Organism group",["Bacterium","Fungus / yeast","Unknown"],key="morph_group_v3")
+                organism_group=st.selectbox("Specimen group",["Bacterium","Fungus / yeast","Unknown / mixed"],key="morph_group_v4")
             with c2:
-                gram=st.selectbox("Observed Gram / stain reaction",["Not specified","Gram-positive","Gram-negative","Acid-fast / special stain","Not a Gram stain"],key="morph_gram_v3")
+                stain_override=st.selectbox("Stain result used for filtering",["Use automatic estimate","Gram-positive","Gram-negative","Acid-fast / special stain","Not a Gram stain / fungal preparation","Uncertain / mixed"],index=0,key="morph_stain_override_v4")
             with c3:
-                arrangement=st.selectbox("Observed arrangement",["Not specified","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable"],key="morph_arrangement_v3")
+                arrangement=st.selectbox("Observed arrangement (confirm or correct the image hint)",["Use automatic hint","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable","Not specified"],key="morph_arrangement_v4")
+            if stain_override=="Use automatic estimate":
+                gram=auto_choice if auto_choice in ("Gram-positive","Gram-negative") else "Not specified"
+            elif stain_override=="Not a Gram stain / fungal preparation":
+                gram="Not a Gram stain"
+            elif stain_override=="Uncertain / mixed":
+                gram="Not specified"
+            else:
+                gram=stain_override
+            if arrangement=="Use automatic hint":
+                # Only use a conservative single-cell hint as a hard filter;
+                # clustered/pair-like fields remain open because segmentation
+                # cannot reliably separate diplococci from touching cocci.
+                arrangement="Single cells" if morphology["arrangement_hint"].startswith("Mostly separated") else "Not specified"
+                st.info(f"Automated shape/arrangement hint: **{morphology['shape_label']}** · {morphology['arrangement_hint']}. Ambiguous groupings are not used as a hard filter; confirm visually.")
+            else:
+                st.caption(f"Image-derived arrangement hint: {morphology['arrangement_hint']}")
 
             st.subheader("3 · Compare against the labelled cloud dataset")
-            st.caption("The reference index is balanced by organism class: it samples a small, equal number of labelled images per class, rather than taking 24 images from the whole bucket. The full bucket inventory is used to discover available organism classes; only selected reference images are downloaded for comparison.")
+            st.caption("The stain estimate is applied first. Gram-positive slides are compared only with labelled Gram-positive bacterial classes; Gram-negative slides only with labelled Gram-negative bacterial classes. Fungal/yeast preparations are compared with labelled fungal classes. The cloud dataset is balanced by organism class; matched filenames are not displayed.")
             if st.button("Analyse morphology against all cloud organism classes",type="primary",key="morph_run_dataset_v3"):
                 with st.spinner("Building a balanced morphology reference index from the cloud dataset…"):
                     cloud_result=compare_morphology_to_cloud(raw,organism_group,gram,arrangement)
@@ -1192,26 +1296,25 @@ elif page == "Microscopy & Morphology":
             signature=st.session_state.get("morph_dataset_signature_v3")
             current_signature=(uploaded.name,len(raw),gram,arrangement,organism_group)
             if result and signature==current_signature:
-                st.markdown("### Organism candidates supported by the cloud dataset")
-                st.caption("Candidates are ranked by compatibility with the observed morphology and the balanced reference-image morphology profiles. No percentages or diagnostic probabilities are displayed.")
+                st.markdown("### Most compatible organism candidates")
+                st.caption("Candidates are filtered by the stain group first, then ranked using image-derived shape descriptors and the labelled cloud reference profiles. This is a non-AI morphology differential, not a species diagnosis.")
                 if result.get("error"):
                     st.error(result["error"])
                 else:
-                    st.write(f"**Cloud organism classes found:** {result['class_count']} · **Classes with usable morphology references:** {result['reference_class_count']} · **Reference images analysed:** {result['reference_image_count']}")
+                    st.write(f"**Cloud organism classes found:** {result['class_count']} · **Compatible classes with usable references:** {result['reference_class_count']} · **Reference images analysed:** {result['reference_image_count']}")
+                    st.write(f"**Filtering used:** {organism_group} · {gram if gram != 'Not specified' else 'stain uncertain'} · {morphology['shape_label']}")
                     if result["candidates"]:
                         for rank,item in enumerate(result["candidates"],1):
-                            title=f"{rank}. {item['name']} · {item['fit']}"
+                            focus_tag=" · Core project organism" if item.get("focus") else ""
+                            title=f"{rank}. {item['name']} · {item['fit']}{focus_tag}"
                             with st.expander(title,expanded=(rank==1)):
-                                st.write(f"**Typical morphology:** {item['morphology']}")
-                                st.write(f"**Typical stain reaction:** {item['gram']}")
-                                st.write(f"**Common arrangement:** {item['arrangement']}")
-                                st.write(f"**Why it appears in the differential:** {item['reason']}")
-                                st.write(f"**Organism information:** {item['information']}")
+                                st.write(f"**Cell shape:** {item['morphology']}")
+                                st.write(f"**Stain reaction:** {item['gram']}")
+                                st.write(f"**Typical arrangement:** {item['arrangement']}")
+                                st.write(f"**Why it is compatible:** {item['reason']}")
+                                st.write(f"**Organism reference information:** {item['information']}")
                     else:
                         st.info("No labelled cloud organism class met the observed shape / stain / arrangement filters. This is preferable to inventing an organism match. Check the slide observations and image quality.")
-                    if result.get("unprofiled_classes"):
-                        with st.expander(f"Cloud classes present but not yet phenotype-profiled ({len(result['unprofiled_classes'])})"):
-                            st.write(", ".join(result["unprofiled_classes"]))
                     if result.get("warnings"):
                         for warning in result["warnings"]:
                             st.caption(warning)
