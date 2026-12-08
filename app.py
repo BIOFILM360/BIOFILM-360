@@ -647,6 +647,7 @@ def extract_cell_morphology(image_bytes):
         rod_fraction=float(np.mean(a>=1.75))
         oval_fraction=float(np.mean((a>=1.25)&(a<1.75)&(c>=0.35)))
         median_aspect=float(np.median(a)); median_circularity=float(np.median(c))
+        median_eccentricity=float(np.median(e))
         if round_fraction>=0.55: label="Cocci / round-cell predominant"
         elif rod_fraction>=0.50: label="Bacilli / rod-like predominant"
         elif oval_fraction>=0.45: label="Oval / coccobacillary objects"
@@ -667,14 +668,22 @@ def extract_cell_morphology(image_bytes):
         else:
             arrangement_hint="Insufficient objects to estimate arrangement"
     else:
-        round_fraction=rod_fraction=oval_fraction=median_aspect=median_circularity=density=0.0
+        round_fraction=rod_fraction=oval_fraction=median_aspect=median_circularity=median_eccentricity=density=0.0
         label="Indeterminate — insufficient segmented objects"; quality="Low segmentation yield"
         arrangement_hint="Not assessed"
-    vector=np.asarray([round_fraction,rod_fraction,median_aspect/4.0,median_circularity,density,float(np.std(gray))/255.0],dtype=np.float32)
-    return {"shape_label":label,"object_count":count,"quality_label":quality,"round_fraction":round_fraction,"rod_fraction":rod_fraction,"oval_fraction":oval_fraction,"median_aspect":median_aspect,"median_circularity":median_circularity,"vector":vector.tolist(),"mask":mask,"arrangement_hint":arrangement_hint}
+    # Eight complementary descriptors: round, rod and oval fractions; aspect ratio;
+    # circularity; eccentricity; object density; and field contrast.
+    vector=np.asarray([round_fraction,rod_fraction,oval_fraction,median_aspect/4.0,
+                       median_circularity,median_eccentricity,density,
+                       float(np.std(gray))/255.0],dtype=np.float32)
+    return {"shape_label":label,"object_count":count,"quality_label":quality,
+            "round_fraction":round_fraction,"rod_fraction":rod_fraction,
+            "oval_fraction":oval_fraction,"median_aspect":median_aspect,
+            "median_circularity":median_circularity,"median_eccentricity":median_eccentricity,
+            "vector":vector.tolist(),"mask":mask,"arrangement_hint":arrangement_hint}
 
-def _cloud_manifest_labels(inventory,s3,bucket):
-    """Read an uploaded review CSV when present so organism labels need not be encoded in paths."""
+def _cloud_manifest_metadata(inventory, s3, bucket):
+    """Read the uploaded review CSV and map each image path to its label and modality metadata."""
     manifest=next((r for r in inventory if r["key"].lower().endswith("image_classification_review_labeled.csv") or "classification_review_labeled" in r["key"].lower()),None)
     if not manifest or manifest["size"]>25*1024*1024:
         return {}
@@ -686,39 +695,56 @@ def _cloud_manifest_labels(inventory,s3,bucket):
         path_field=next((fields[x] for x in ("relative_path","image_path","filepath","file_path","path","filename","file","image") if x in fields),None)
         label_field=next((fields[x] for x in ("organism_label","organism","organism_class","class_name","class","label","species") if x in fields),None)
         if not path_field or not label_field: return {}
+        meta_fields={}
+        for target,aliases in {
+            "stain":("stain","staining","stain_type","gram_stain"),
+            "modality":("modality","image_type","microscopy_type","technique","method"),
+            "dataset":("dataset","source_dataset","source","collection"),
+        }.items():
+            meta_fields[target]=next((fields[x] for x in aliases if x in fields),None)
         labels={}
         for row in reader:
             raw_path=(row.get(path_field) or "").strip().replace("\\","/").lstrip("./")
             raw_label=(row.get(label_field) or "").strip()
             if not raw_path or not raw_label: continue
             canonical=organism_from_cloud_key(raw_label) or raw_label
-            labels[raw_path.lower()]=canonical
-            labels[Path(raw_path).name.lower()]=canonical
+            record={"organism":canonical}
+            for target,col in meta_fields.items():
+                record[target]=(row.get(col) or "").strip() if col else ""
+            labels[raw_path.lower()]=record
+            labels[Path(raw_path).name.lower()]=record
         return labels
     except Exception:
         return {}
 
+def _cloud_manifest_labels(inventory,s3,bucket):
+    """Backward-compatible organism-only view of the review manifest."""
+    return {k:v["organism"] for k,v in _cloud_manifest_metadata(inventory,s3,bucket).items()}
+
 @st.cache_data(ttl=3600,show_spinner=False)
 def get_cloud_morphology_reference_index():
-    """Fetch a balanced, bounded reference sample per labelled organism class."""
+    """Build a balanced morphology index from labelled microscopy images only."""
     cfg=st.secrets["hf_s3"]
     s3=cloud_s3_client()
     inventory=get_cloud_inventory()
-    manifest_labels=_cloud_manifest_labels(inventory,s3,cfg["bucket_name"])
+    manifest=_cloud_manifest_metadata(inventory,s3,cfg["bucket_name"])
     labelled={}
     for rec in inventory:
         key=rec["key"]
         low=key.lower()
-        if not rec["image"] or rec["size"]>2*1024*1024:
+        if not rec["image"] or rec["size"]>8*1024*1024:
             continue
-        # Exclude Crystal Violet and biofilm/confocal fields from bacterial cell morphology references.
-        if any(token in low for token in ("crystal_violet","crystal-violet","crystal violet","crystalviolet","biofilm","confocal","cv_images","cv-images")):
+        if any(token in low for token in ("crystal_violet","crystal-violet","crystal violet","crystalviolet","biofilm","confocal","cv_images","cv-images","biovolume")):
             continue
-        organism=manifest_labels.get(key.lower()) or manifest_labels.get(Path(key).name.lower()) or organism_from_cloud_key(key)
-        if organism:
+        meta=manifest.get(key.lower()) or manifest.get(Path(key).name.lower()) or {}
+        organism=meta.get("organism") or organism_from_cloud_key(key)
+        modality=(meta.get("modality","")+" "+meta.get("stain","")).lower()
+        if any(t in modality for t in ("crystal violet","confocal","biofilm","fluorescence","electron microscopy")):
+            continue
+        if organism and organism in ORGANISM_PROFILES:
             labelled.setdefault(organism,[]).append(rec)
     output=[]
-    max_per_class=5
+    max_per_class=12
     for organism,items in sorted(labelled.items()):
         items=sorted(items,key=lambda x:x["key"])
         if len(items)>max_per_class:
@@ -785,9 +811,9 @@ def compare_morphology_to_cloud(upload_bytes,group,gram,arrangement):
             continue
         distances=[float(np.linalg.norm(q-v)) for v in grouped[name]]
         distance=float(np.median(distances))
-        focus_names={"Staphylococcus aureus","Escherichia coli","Candida albicans","Staphylococcus epidermidis","Streptococcus spp.","Streptococcus pneumoniae","Streptococcus pyogenes","Enterococcus faecalis","Neisseria gonorrhoeae","Neisseria meningitidis"}
+        focus_names=set(MAIN_ORGANISMS)
         candidates.append({"name":name,"distance":distance,"focus":name in focus_names,"fit":"Closer morphology alignment" if distance<=0.35 else "Partial morphology alignment" if distance<=0.70 else "Weak morphology alignment","morphology":profile["morphology"],"gram":profile["gram"],"arrangement":profile["arrangement"],"reason":f"The class is present in the cloud dataset and is compatible with the selected stain and morphology filters. Its reference morphology profile was compared with the uploaded image ({len(grouped[name])} reference images).","information":profile["information"]})
-    candidates.sort(key=lambda x:(not x["focus"],x["distance"]))
+    candidates.sort(key=lambda x:x["distance"])
     # Do not show raw numeric similarity or pretend it is a probability.
     candidates=candidates[:8]
     return {"class_count":len(cloud_classes),"reference_class_count":len(grouped),"reference_image_count":len(refs),"candidates":candidates,"candidate_names":[x["name"] for x in candidates],"unprofiled_classes":unprofiled,"warnings":["The morphology profile is based on automated segmentation of image objects. Dense fields, debris, stain precipitate and low resolution can distort the measurements.","Cloud folders without a recognised organism label are not silently assigned to an organism. Review the cloud folder labels if classes are missing."]}
@@ -862,20 +888,29 @@ def _image_feature_vector(image_bytes, task):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_cloud_reference_features(task):
-    """Build a small cached reference index by sampling cloud images, not the whole bucket."""
+    """Build a bounded image-reference index; never treat confocal images as Crystal Violet."""
     cfg=st.secrets["hf_s3"]
     s3=cloud_s3_client()
     inventory=get_cloud_inventory()
-    images=[r for r in inventory if r["image"] and r["size"] <= 5*1024*1024]
+    manifest=_cloud_manifest_metadata(inventory,s3,cfg["bucket_name"])
+    images=[r for r in inventory if r["image"] and r["size"] <= 12*1024*1024]
     if task == "crystal_violet":
-        # Do not mix confocal/other biofilm microscopy with Crystal Violet references.
-        candidates=[r for r in images if any(t in r["key"].lower() for t in ("crystal_violet", "crystal-violet", "crystal violet", "crystalviolet", "cv_images", "cv images", "cv-stain", "cv_stain"))]
+        candidates=[]
+        for rec in images:
+            low=rec["key"].lower()
+            meta=manifest.get(low) or manifest.get(Path(rec["key"]).name.lower()) or {}
+            metadata_text=" ".join(meta.get(k,"") for k in ("stain","modality","dataset")).lower()
+            explicit_path=any(t in low for t in ("crystal_violet", "crystal-violet", "crystal violet", "crystalviolet", "cv_images", "cv images", "cv-stain", "cv_stain"))
+            explicit_meta=any(t in metadata_text for t in ("crystal violet", "crystal-violet", "crystal_violet", "cv stain", "cv-stain"))
+            # Biofilm/confocal data is not a Crystal Violet reference unless its metadata explicitly says CV stain.
+            if (explicit_path or explicit_meta) and not ("confocal" in low or "biovolume" in low or "fluorescence" in metadata_text):
+                candidates.append(rec)
     else:
         candidates=[r for r in images if any(t in r["key"].lower() for t in ("bacteria", "bacter", "candida", "microscopy", "gram", "dibas", "pbc", "clinical"))]
-    # Spread samples across the key list so one source folder does not dominate.
-    if len(candidates)>24:
-        step=max(1, len(candidates)//24)
-        candidates=candidates[::step][:24]
+    # Sample across the full eligible set rather than taking a narrow prefix.
+    if len(candidates)>36:
+        idx=np.linspace(0,len(candidates)-1,36,dtype=int)
+        candidates=[candidates[int(i)] for i in idx]
     output=[]
     for rec in candidates:
         try:
@@ -951,10 +986,12 @@ if page == "Home":
         image_objects = [x for x in cloud_objects if x["image"]]
         total_bytes = sum(x["size"] for x in cloud_objects)
         detected = {}
-        # Prefer the uploaded labelled review manifest; fall back to folder names.
+        # Resolve labels from the uploaded classification manifest first, then object paths.
         manifest_labels = _cloud_manifest_labels(cloud_objects, cloud_s3_client(), st.secrets["hf_s3"]["bucket_name"])
+        resolved_labels={}
         for obj in image_objects:
             org = manifest_labels.get(obj["key"].lower()) or manifest_labels.get(Path(obj["key"]).name.lower()) or organism_from_cloud_key(obj["key"])
+            resolved_labels[obj["key"]]=org
             if org:
                 detected[org] = detected.get(org, 0) + 1
         c1,c2,c3,c4=st.columns(4)
@@ -969,14 +1006,16 @@ if page == "Home":
             count=detected.get(org)
             col.metric(org, f"{count:,} cloud images" if count else "Species label not found in path")
         additional={k:v for k,v in detected.items() if k not in MAIN_ORGANISMS}
-        st.markdown("**Additional organisms identified from cloud folder names**")
+        st.markdown("**Additional labelled organism classes in cloud storage**")
         if additional:
             add_df=pd.DataFrame([{"Organism":k,"Cloud images":v} for k,v in sorted(additional.items(), key=lambda z:z[0].lower())])
             st.dataframe(add_df, use_container_width=True, hide_index=True)
         else:
             st.info("No additional species names could be reliably read from the current cloud object paths. The bucket contents are present; some source folders may be dataset names rather than organism labels.")
-        unlabelled=sum(1 for x in image_objects if not organism_from_cloud_key(x["key"]))
-        st.caption(f"Images whose object paths do not expose a recognised organism name: {unlabelled:,}. These are not counted as a confirmed organism class.")
+        unlabelled=sum(1 for x in image_objects if not resolved_labels.get(x["key"]))
+        st.caption(f"Images without a resolved organism label in either the classification manifest or object path: {unlabelled:,}. These remain unclassified; they are not silently assigned to an organism.")
+        if "Candida spp." in detected and "Candida albicans" in detected:
+            st.caption("Candida spp. is retained as a genus-level class and Candida albicans as a species-level class; they are shown separately and are not merged or double-counted.")
     except Exception as exc:
         st.error("Could not read the cloud dataset inventory. Check the Hugging Face S3 credentials in Streamlit Secrets.")
         st.caption(f"Cloud inventory error: {type(exc).__name__}: {exc}")
@@ -1126,12 +1165,9 @@ elif page == "Crystal Violet Analysis":
             roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
             st.subheader("2 · Automatic Crystal Violet segmentation")
-            t1,t2=st.columns(2)
-            with t1:
-                hue_low,hue_high=st.slider("Violet / purple hue range",0,255,(155,250),key="cv_hue_updated")
-            with t2:
-                sat_min=st.slider("Minimum stain saturation",0,255,35,key="cv_sat_updated")
-            raw_mask=(h>=hue_low)&(h<=hue_high)&(sat>=sat_min)&(val<250)&roi
+            st.caption("The stain detector uses a fixed violet/purple colour range and automatic morphological cleanup. Only the ROI boundaries require manual slider adjustment.")
+            hue_low,hue_high,sat_min=150,245,32
+            raw_mask=(h>=hue_low)&(h<=hue_high)&(sat>=sat_min)&(val<252)&roi
             mask_arr=(raw_mask.astype(np.uint8)*255)
             if OPENCV_AVAILABLE:
                 kernel=np.ones((3,3),np.uint8)
@@ -1178,10 +1214,10 @@ elif page == "Crystal Violet Analysis":
             st.dataframe(measurements,use_container_width=True,hide_index=True)
 
             st.subheader("5 · Private cloud reference comparison")
-            st.caption("The app compares image-level colour and texture descriptors with a small cached sample of Crystal Violet / biofilm reference images in your cloud bucket. This is a non-AI visual reference comparison, not a trained model or a validated biological identification.")
+            st.caption("The app compares the uploaded image with cloud references explicitly identified as Crystal Violet-stained by their folder/file name or classification metadata. Confocal and other biofilm microscopy images are excluded so unlike imaging methods are not presented as equivalent references. This is a non-AI visual comparison, not a trained model or validated biofilm classification.")
             if st.button("Compare with cloud biofilm references",type="primary",key="cv_cloud_compare_updated"):
                 with st.spinner("Comparing with selected cloud reference images…"):
-                    matches=compare_with_cloud_image(raw,"crystal_violet")
+                    matches=compare_with_cloud_image(image_bytes(original.crop((x1,y1,x2,y2))),"crystal_violet")
                 if matches:
                     top=matches[:12]
                     mean_similarity=float(np.mean([x["similarity"] for x in top]))*100
@@ -1200,7 +1236,7 @@ elif page == "Crystal Violet Analysis":
                         st.markdown(f"**Your image pattern:** {pattern}")
                     st.caption(f"Reference images compared: {len(matches)} · The app does not display a gallery of matched filenames.")
                 else:
-                    st.warning("No eligible Crystal Violet / biofilm reference images were available for comparison. Check that the bucket contains accessible image files in the relevant source folders.")
+                    st.warning("No cloud images are currently identifiable as Crystal Violet-stained references. Your cloud biofilm/confocal datasets are present, but they cannot scientifically substitute for Crystal Violet images. Add a clearly labelled Crystal Violet reference folder or include a Crystal Violet stain/modality field in the classification CSV; then refresh the app cache.")
 
             st.subheader("6 · Save research result")
             sid=st.selectbox("Link to research sample",sample_options(),key="cv_sample_link_updated")
@@ -1285,8 +1321,8 @@ elif page == "Microscopy & Morphology":
                 st.caption(f"Image-derived arrangement hint: {morphology['arrangement_hint']}")
 
             st.subheader("3 · Compare against the labelled cloud dataset")
-            st.caption("The stain estimate is applied first. Gram-positive slides are compared only with labelled Gram-positive bacterial classes; Gram-negative slides only with labelled Gram-negative bacterial classes. Fungal/yeast preparations are compared with labelled fungal classes. The cloud dataset is balanced by organism class; matched filenames are not displayed.")
-            if st.button("Analyse morphology against all cloud organism classes",type="primary",key="morph_run_dataset_v3"):
+            st.caption("The stain estimate is applied first. Gram-positive bacterial slides are compared only with Gram-positive bacterial classes; Gram-negative slides only with Gram-negative bacterial classes. Fungal preparations are handled separately from bacterial Gram groups. The comparison is balanced by organism class and ranks candidates by measured morphology fit—not by a preselected example organism. Matched filenames are never displayed.")
+            if st.button("Compare with compatible cloud organism classes",type="primary",key="morph_run_dataset_v3"):
                 with st.spinner("Building a balanced morphology reference index from the cloud dataset…"):
                     cloud_result=compare_morphology_to_cloud(raw,organism_group,gram,arrangement)
                 st.session_state["morph_dataset_result_v3"]=cloud_result
@@ -1297,7 +1333,7 @@ elif page == "Microscopy & Morphology":
             current_signature=(uploaded.name,len(raw),gram,arrangement,organism_group)
             if result and signature==current_signature:
                 st.markdown("### Most compatible organism candidates")
-                st.caption("Candidates are filtered by the stain group first, then ranked using image-derived shape descriptors and the labelled cloud reference profiles. This is a non-AI morphology differential, not a species diagnosis.")
+                st.caption("Candidates are filtered by specimen/stain group, then ranked by image-derived shape descriptors against balanced labelled cloud references. Core project organisms are highlighted but are not automatically ranked first. This is a non-AI morphology differential, not a species diagnosis.")
                 if result.get("error"):
                     st.error(result["error"])
                 else:
