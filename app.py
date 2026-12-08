@@ -2354,81 +2354,112 @@ elif page == "About the Project":
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
 
 
-# MICROSCOPE360 CLOUD IMAGE RETRIEVAL TEST
-if st.sidebar.button("Test Cloud Image Retrieval"):
+# ============================================================
+# MICROSCOPE360 — HUGGING FACE CLOUD STORAGE TEST
+# Temporary diagnostic: connection, listing, download, display
+# ============================================================
+
+import boto3
+from botocore.config import Config
+from io import BytesIO
+from PIL import Image, ImageOps
+
+if st.sidebar.button("Run Complete Cloud Storage Test"):
+
     try:
+        # 1. Read secure credentials from Streamlit Secrets
         cfg = st.secrets["hf_s3"]
 
+        # 2. Connect to Hugging Face Storage Bucket
         s3 = boto3.client(
             "s3",
             endpoint_url=cfg["endpoint_url"],
             aws_access_key_id=cfg["aws_access_key_id"],
             aws_secret_access_key=cfg["aws_secret_access_key"],
             config=Config(
-                region_name="us-east-1",
+                region_name=cfg.get("region_name", "us-east-1"),
                 s3={"addressing_style": "path"},
                 request_checksum_calculation="when_required",
                 response_checksum_validation="when_required",
             ),
         )
 
-        response = s3.list_objects_v2(
-            Bucket=cfg["bucket_name"],
-            MaxKeys=1000
-        )
+        bucket = cfg["bucket_name"]
+
+        st.info("Checking Hugging Face bucket...")
+
+        # 3. Verify bucket access and list image files
+        paginator = s3.get_paginator("list_objects_v2")
 
         image_extensions = (
-            ".jpg", ".jpeg", ".png", ".webp",
-            ".tif", ".tiff", ".bmp"
+            ".jpg", ".jpeg", ".png", ".tif", ".tiff",
+            ".bmp", ".webp"
         )
 
-        image_file = next(
-            (
-                item for item in response.get("Contents", [])
-                if item["Key"].lower().endswith(image_extensions)
-            ),
-            None
-        )
+        image_file = None
+        total_checked = 0
 
-        if image_file is None:
-            st.warning("No image found in the first 1000 objects.")
-        else:
-            image_response = s3.get_object(
-                Bucket=cfg["bucket_name"],
-                Key=image_file["Key"]
+        for page in paginator.paginate(
+            Bucket=bucket,
+            PaginationConfig={
+                "MaxItems": 500,
+                "PageSize": 100
+            }
+        ):
+            for item in page.get("Contents", []):
+                total_checked += 1
+                key = item["Key"]
+
+                if key.lower().endswith(image_extensions):
+                    image_file = item
+                    break
+
+            if image_file:
+                break
+
+        st.success("Hugging Face connection successful!")
+        st.write("Bucket:", bucket)
+        st.write("Objects checked:", total_checked)
+
+        # 4. Retrieve and display an image
+        if image_file:
+
+            image_key = image_file["Key"]
+
+            st.info("Downloading a test image...")
+
+            response = s3.get_object(
+                Bucket=bucket,
+                Key=image_key
             )
 
-            
-image_data = image_response["Body"].read()
-image = Image.open(BytesIO(image_data))
-image.load()
+            image_bytes = response["Body"].read()
 
-# Create a display-compatible preview without changing the stored original
-if image.mode in ("I;16", "I;16B", "I;16L", "I", "F"):
-    image_array = np.asarray(image, dtype=np.float32)
-    low, high = np.nanpercentile(image_array, [1, 99])
+            with Image.open(BytesIO(image_bytes)) as original:
+                original.load()
+                display_image = ImageOps.exif_transpose(original).convert("RGB")
 
-    if high > low:
-        image_array = np.clip(
-            (image_array - low) / (high - low) * 255,
-            0, 255
-        )
-    else:
-        image_array = np.zeros_like(image_array)
+            st.success("Cloud image retrieval successful!")
+            st.write("Retrieved file:", image_key)
+            st.write("Image dimensions:", display_image.size)
+            st.write("Image format:", original.format)
 
-    display_image = Image.fromarray(
-    image_array.astype(np.uint8)
-).convert("RGB")
-else:
-    display_image = image.convert("RGB")
+            st.image(
+                display_image,
+                caption="MICROSCOPE360 — Image retrieved from cloud storage",
+                use_container_width=True
+            )
 
-st.success("Cloud image retrieval successful!")
-st.write("Retrieved file:", image_file["Key"])
-st.write("Original image size:", image.size)
-st.write("Original image mode:", image.mode)
-st.image(display_image, caption="Image retrieved from Hugging Face")
-
+        else:
+            st.warning(
+                "Bucket access works, but no supported image was found "
+                "among the first 500 objects checked."
+            )
 
     except Exception as e:
-        st.error(f"Image retrieval failed: {e}")
+        st.error("Cloud storage test failed.")
+        st.exception(e)
 
+
+
+# M
