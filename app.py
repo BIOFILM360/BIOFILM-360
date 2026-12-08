@@ -2353,9 +2353,9 @@ elif page == "About the Project":
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
 
-# MICROSCOPE360 CLOUD STORAGE CONNECTION TEST
 
-if st.sidebar.button("Test Cloud Storage"):
+# MICROSCOPE360 CLOUD IMAGE RETRIEVAL TEST
+if st.sidebar.button("Test Cloud Image Retrieval"):
     try:
         cfg = st.secrets["hf_s3"]
 
@@ -2374,15 +2374,38 @@ if st.sidebar.button("Test Cloud Storage"):
 
         response = s3.list_objects_v2(
             Bucket=cfg["bucket_name"],
-            MaxKeys=1
+            MaxKeys=1000
         )
 
-        st.success("Hugging Face connection successful!")
+        image_extensions = (
+            ".jpg", ".jpeg", ".png", ".webp",
+            ".tif", ".tiff", ".bmp"
+        )
 
-        st.write("Bucket:", cfg["bucket_name"])
-        st.write("Connection verified: Yes")
-        st.write("Files found in first listing:",
-                 response.get("KeyCount", 0))
+        image_file = next(
+            (
+                item for item in response.get("Contents", [])
+                if item["Key"].lower().endswith(image_extensions)
+            ),
+            None
+        )
+
+        if image_file is None:
+            st.warning("No image found in the first 1000 objects.")
+        else:
+            image_response = s3.get_object(
+                Bucket=cfg["bucket_name"],
+                Key=image_file["Key"]
+            )
+
+            image_data = image_response["Body"].read()
+            image = Image.open(BytesIO(image_data))
+
+            st.success("Cloud image retrieval successful!")
+            st.write("Retrieved file:", image_file["Key"])
+            st.write("Image size:", image.size)
+            st.image(image, caption="Image retrieved from Hugging Face")
 
     except Exception as e:
-        st.error(f"Storage connection failed: {e}")
+        st.error(f"Image retrieval failed: {e}")
+
