@@ -2436,8 +2436,42 @@ if st.sidebar.button("Run Complete Cloud Storage Test"):
             image_bytes = response["Body"].read()
 
             with Image.open(BytesIO(image_bytes)) as original:
-                original.load()
-                display_image = ImageOps.exif_transpose(original).convert("RGB")
+    original.seek(0)
+    original.load()
+
+    image_array = np.asarray(original)
+
+    if image_array.ndim == 2:
+        image_array = image_array.astype(np.float32)
+        low, high = np.nanpercentile(image_array, [1, 99])
+
+        if high > low:
+            image_array = np.clip(
+                (image_array - low) * 255 / (high - low), 0, 255
+            )
+        else:
+            image_array = np.zeros_like(image_array)
+
+        display_image = Image.fromarray(
+            image_array.astype(np.uint8)
+        ).convert("RGB")
+
+    elif image_array.ndim == 3 and image_array.shape[-1] in (3, 4):
+        if image_array.dtype != np.uint8:
+            image_array = image_array.astype(np.float32)
+            low, high = np.nanpercentile(image_array, [1, 99])
+            if high > low:
+                image_array = np.clip(
+                    (image_array - low) * 255 / (high - low), 0, 255
+                )
+            image_array = image_array.astype(np.uint8)
+
+        display_image = Image.fromarray(image_array).convert("RGB")
+
+    else:
+        display_image = ImageOps.autocontrast(
+            original.convert("L")
+        ).convert("RGB")
 
             st.success("Cloud image retrieval successful!")
             st.write("Retrieved file:", image_key)
