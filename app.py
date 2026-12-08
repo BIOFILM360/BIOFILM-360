@@ -2398,13 +2398,36 @@ if st.sidebar.button("Test Cloud Image Retrieval"):
                 Key=image_file["Key"]
             )
 
-            image_data = image_response["Body"].read()
-            image = Image.open(BytesIO(image_data))
+            
+image_data = image_response["Body"].read()
+image = Image.open(BytesIO(image_data))
+image.load()
 
-            st.success("Cloud image retrieval successful!")
-            st.write("Retrieved file:", image_file["Key"])
-            st.write("Image size:", image.size)
-            st.image(image, caption="Image retrieved from Hugging Face")
+# Create a display-compatible preview without changing the stored original
+if image.mode in ("I;16", "I;16B", "I;16L", "I", "F"):
+    image_array = np.asarray(image, dtype=np.float32)
+    low, high = np.nanpercentile(image_array, [1, 99])
+
+    if high > low:
+        image_array = np.clip(
+            (image_array - low) / (high - low) * 255,
+            0, 255
+        )
+    else:
+        image_array = np.zeros_like(image_array)
+
+    display_image = Image.fromarray(
+    image_array.astype(np.uint8)
+).convert("RGB")
+else:
+    display_image = image.convert("RGB")
+
+st.success("Cloud image retrieval successful!")
+st.write("Retrieved file:", image_file["Key"])
+st.write("Original image size:", image.size)
+st.write("Original image mode:", image.mode)
+st.image(display_image, caption="Image retrieved from Hugging Face")
+
 
     except Exception as e:
         st.error(f"Image retrieval failed: {e}")
