@@ -15,7 +15,6 @@ import numpy as np
 import pandas as pd
 from PIL import Image, ImageOps, ImageDraw, ImageFilter
 import boto3
-import streamlit as st
 from botocore.config import Config
 
 try:
@@ -2354,41 +2353,37 @@ elif page == "About the Project":
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
 
 
+
 # ============================================================
 # MICROSCOPE360 — HUGGING FACE CLOUD STORAGE TEST
-# Temporary diagnostic: connection, listing, download, display
 # ============================================================
 
-import boto3
-from botocore.config import Config
-from io import BytesIO
-from PIL import Image, ImageOps
-
-if st.sidebar.button("Run Complete Cloud Storage Test"):
+if st.sidebar.button("Test Cloud Storage", key="hf_storage_test"):
 
     try:
-        # 1. Read secure credentials from Streamlit Secrets
+        # 1. Read credentials from Streamlit Secrets
         cfg = st.secrets["hf_s3"]
 
-        # 2. Connect to Hugging Face Storage Bucket
+        endpoint_url = cfg["endpoint_url"]
+        bucket = cfg["bucket_name"]
+
+        # 2. Establish S3 connection
         s3 = boto3.client(
             "s3",
-            endpoint_url=cfg["endpoint_url"],
+            endpoint_url=endpoint_url,
             aws_access_key_id=cfg["aws_access_key_id"],
             aws_secret_access_key=cfg["aws_secret_access_key"],
             config=Config(
-                region_name=cfg.get("region_name", "us-east-1"),
+                region_name="us-east-1",
                 s3={"addressing_style": "path"},
                 request_checksum_calculation="when_required",
                 response_checksum_validation="when_required",
             ),
         )
 
-        bucket = cfg["bucket_name"]
+        st.info("Connecting to Hugging Face storage...")
 
-        st.info("Checking Hugging Face bucket...")
-
-        # 3. Verify bucket access and list image files
+        # 3. Create object-listing paginator
         paginator = s3.get_paginator("list_objects_v2")
 
         image_extensions = (
@@ -2399,6 +2394,7 @@ if st.sidebar.button("Run Complete Cloud Storage Test"):
         image_file = None
         total_checked = 0
 
+        # 4. Search for an image in the bucket
         for page in paginator.paginate(
             Bucket=bucket,
             PaginationConfig={
@@ -2421,12 +2417,12 @@ if st.sidebar.button("Run Complete Cloud Storage Test"):
         st.write("Bucket:", bucket)
         st.write("Objects checked:", total_checked)
 
-        # 4. Retrieve and display an image
+        # 5. Retrieve and display a test image
         if image_file:
 
             image_key = image_file["Key"]
 
-            st.info("Downloading a test image...")
+            st.info("Downloading test image from cloud storage...")
 
             response = s3.get_object(
                 Bucket=bucket,
@@ -2435,49 +2431,106 @@ if st.sidebar.button("Run Complete Cloud Storage Test"):
 
             image_bytes = response["Body"].read()
 
+            # 6. Open TIFF or other supported image format
             with Image.open(BytesIO(image_bytes)) as original:
-    original.seek(0)
-    original.load()
 
-    image_array = np.asarray(original)
+                original.seek(0)
+                original.load()
 
-    if image_array.ndim == 2:
-        image_array = image_array.astype(np.float32)
-        low, high = np.nanpercentile(image_array, [1, 99])
+                image_format = original.format
+                image_array = np.asarray(original)
 
-        if high > low:
-            image_array = np.clip(
-                (image_array - low) * 255 / (high - low), 0, 255
-            )
-        else:
-            image_array = np.zeros_like(image_array)
+                # Grayscale images, including 16-bit TIFF
+                if image_array.ndim == 2:
 
-        display_image = Image.fromarray(
-            image_array.astype(np.uint8)
-        ).convert("RGB")
+                    image_array = image_array.astype(np.float32)
+                    image_array = np.nan_to_num(image_array)
 
-    elif image_array.ndim == 3 and image_array.shape[-1] in (3, 4):
-        if image_array.dtype != np.uint8:
-            image_array = image_array.astype(np.float32)
-            low, high = np.nanpercentile(image_array, [1, 99])
-            if high > low:
-                image_array = np.clip(
-                    (image_array - low) * 255 / (high - low), 0, 255
-                )
-            image_array = image_array.astype(np.uint8)
+                    low, high = np.percentile(
+                        image_array, [1, 99]
+                    )
 
-        display_image = Image.fromarray(image_array).convert("RGB")
+                    if high > low:
+                        image_array = (
+                            (image_array - low)
+                            * 255.0 / (high - low)
+                        )
+                    else:
+                        image_array = np.zeros_like(image_array)
 
-    else:
-        display_image = ImageOps.autocontrast(
-            original.convert("L")
-        ).convert("RGB")
+                    image_array = np.clip(
+                        image_array, 0, 255
+                    ).astype(np.uint8)
 
+                    display_image = Image.fromarray(
+                        image_array
+                    ).convert("RGB")
+
+                # RGB or RGBA images
+                elif (
+                    image_array.ndim == 3
+                    and image_array.shape[-1] in (3, 4)
+                ):
+
+                    image_array = image_array.astype(np.float32)
+                    image_array = np.nan_to_num(image_array)
+
+                    low, high = np.percentile(
+                        image_array, [1, 99]
+                    )
+
+                    if high > low:
+                        image_array = (
+                            (image_array - low)
+                            * 255.0 / (high - low)
+                        )
+
+                    image_array = np.clip(
+                        image_array, 0, 255
+                    ).astype(np.uint8)
+
+                    display_image = Image.fromarray(
+                        image_array
+                    ).convert("RGB")
+
+                # Unusual or multi-channel TIFF images
+                else:
+
+                    if image_array.ndim == 3:
+                        image_array = image_array[:, :, 0]
+
+                    image_array = image_array.astype(np.float32)
+                    image_array = np.nan_to_num(image_array)
+
+                    low, high = np.percentile(
+                        image_array, [1, 99]
+                    )
+
+                    if high > low:
+                        image_array = (
+                            (image_array - low)
+                            * 255.0 / (high - low)
+                        )
+                    else:
+                        image_array = np.zeros_like(image_array)
+
+                    image_array = np.clip(
+                        image_array, 0, 255
+                    ).astype(np.uint8)
+
+                    display_image = Image.fromarray(
+                        image_array
+                    ).convert("RGB")
+
+            # 7. Show retrieval information
             st.success("Cloud image retrieval successful!")
+
             st.write("Retrieved file:", image_key)
             st.write("Image dimensions:", display_image.size)
-            st.write("Image format:", original.format)
+            st.write("Image format:", image_format)
+            st.write("Downloaded size:", len(image_bytes), "bytes")
 
+            # 8. Display the image
             st.image(
                 display_image,
                 caption="MICROSCOPE360 — Image retrieved from cloud storage",
@@ -2485,14 +2538,17 @@ if st.sidebar.button("Run Complete Cloud Storage Test"):
             )
 
         else:
+
             st.warning(
-                "Bucket access works, but no supported image was found "
-                "among the first 500 objects checked."
+                "Bucket access works, but no supported image "
+                "was found among the first 500 objects checked."
             )
 
     except Exception as e:
+
         st.error("Cloud storage test failed.")
         st.exception(e)
+
 
 
 
