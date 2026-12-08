@@ -466,6 +466,144 @@ LABS = {
 }
 
 
+# -------------------- CLOUD DATASET IMAGE COMPARISON --------------------
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
+
+
+def _microscope_s3_client():
+    """Create the read-only Hugging Face S3 client from Streamlit Secrets."""
+    cfg = st.secrets["hf_s3"]
+    return boto3.client(
+        "s3",
+        endpoint_url=cfg["endpoint_url"],
+        aws_access_key_id=cfg["aws_access_key_id"],
+        aws_secret_access_key=cfg["aws_secret_access_key"],
+        config=Config(
+            region_name=cfg.get("region_name", "us-east-1"),
+            s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    ), cfg["bucket_name"]
+
+
+def _comparison_feature(image):
+    """Compact, non-AI visual descriptor: RGB/gray histograms and texture."""
+    im = ImageOps.exif_transpose(image).convert("RGB")
+    im.thumbnail((128, 128), Image.Resampling.LANCZOS)
+    arr = np.asarray(im, dtype=np.uint8)
+    histograms = []
+    for channel in range(3):
+        hist, _ = np.histogram(arr[:, :, channel], bins=16, range=(0, 256))
+        histograms.extend((hist / max(1, hist.sum())).tolist())
+    gray = np.asarray(im.convert("L"), dtype=np.uint8)
+    hist, _ = np.histogram(gray, bins=16, range=(0, 256))
+    histograms.extend((hist / max(1, hist.sum())).tolist())
+    gx = np.abs(np.diff(gray.astype(np.int16), axis=1))
+    gy = np.abs(np.diff(gray.astype(np.int16), axis=0))
+    texture = [
+        float(gray.mean()) / 255.0,
+        float(gray.std()) / 128.0,
+        float(np.mean(gx > 18)) if gx.size else 0.0,
+        float(np.mean(gy > 18)) if gy.size else 0.0,
+    ]
+    return np.asarray(histograms + texture, dtype=np.float32)
+
+
+def _feature_similarity(a, b):
+    """Return a 0-100 visual similarity score, not a biological identity score."""
+    hist_a, hist_b = a[:64], b[:64]
+    histogram_score = float(np.minimum(hist_a, hist_b).sum() / 4.0)
+    texture_distance = float(np.mean(np.abs(a[64:] - b[64:])))
+    texture_score = max(0.0, 1.0 - min(1.0, texture_distance))
+    return round(100.0 * (0.85 * histogram_score + 0.15 * texture_score), 1)
+
+
+def _path_label(key):
+    parts = [part for part in key.replace("\\", "/").split("/") if part]
+    if len(parts) > 1:
+        return " / ".join(parts[-3:-1]) if len(parts) > 2 else parts[0]
+    return "Unlabelled dataset image"
+
+
+def compare_with_cloud_dataset(uploaded_bytes, analysis_kind, cache_key):
+    """Compare an uploaded image with a bounded reference subset in the private bucket."""
+    cache = st.session_state.setdefault("microscope360_comparison_cache", {})
+    cache_id = f"{analysis_kind}:{cache_key}"
+    if cache_id in cache:
+        return cache[cache_id]
+
+    s3, bucket = _microscope_s3_client()
+    if analysis_kind == "Crystal Violet / biofilm":
+        path_terms = ("biofilm", "crystal", "violet", "biovolume", "cv_")
+    else:
+        path_terms = (
+            "bacteria", "bacter", "candida", "dibas", "clinical", "pbc",
+            "microscopy", "staphylococcus", "escherichia", "pseudomonas",
+            "bacillus", "enterococcus", "klebsiella", "fung", "yeast",
+        )
+
+    paginator = s3.get_paginator("list_objects_v2")
+    candidates = []
+    for page in paginator.paginate(Bucket=bucket):
+        for item in page.get("Contents", []):
+            key = item.get("Key", "")
+            if (key.lower().endswith(IMAGE_EXTENSIONS)
+                    and any(term in key.lower() for term in path_terms)
+                    and 0 < int(item.get("Size", 0)) <= 8 * 1024 * 1024):
+                candidates.append((key, int(item.get("Size", 0))))
+    if not candidates:
+        return []
+
+    # Bound network and memory use during this initial non-AI comparison stage.
+    # Deterministic spacing avoids taking only the first alphabetic folder.
+    limit = min(120, len(candidates))
+    if len(candidates) > limit:
+        positions = np.linspace(0, len(candidates) - 1, limit, dtype=int)
+        candidates = [candidates[i] for i in positions]
+
+    query_image = Image.open(BytesIO(uploaded_bytes))
+    query_feature = _comparison_feature(query_image)
+    matches = []
+    progress = st.progress(0, text="Comparing with cloud reference images…")
+    for index, (key, _size) in enumerate(candidates):
+        try:
+            response = s3.get_object(Bucket=bucket, Key=key)
+            raw = response["Body"].read()
+            with Image.open(BytesIO(raw)) as ref_image:
+                feature = _comparison_feature(ref_image)
+            score = _feature_similarity(query_feature, feature)
+            matches.append({"Dataset reference": _path_label(key), "Similarity (%)": score, "Object key": key})
+        except Exception:
+            pass
+        if (index + 1) % 5 == 0 or index + 1 == len(candidates):
+            progress.progress((index + 1) / len(candidates), text=f"Compared {index + 1} of {len(candidates)} reference images")
+    progress.empty()
+    matches.sort(key=lambda item: item["Similarity (%)"], reverse=True)
+    result = matches[:5]
+    cache[cache_id] = result
+    return result
+
+
+def show_dataset_comparison(uploaded_bytes, analysis_kind, key_suffix):
+    st.subheader("Dataset comparison · non-AI reference matching")
+    st.caption("Compares visual colour-distribution and texture features with a bounded sample of images in your private Hugging Face dataset. It does not use a trained model and does not establish organism identity or treatment effect.")
+    if st.button("Compare image with cloud dataset", key=f"compare_dataset_{key_suffix}"):
+        try:
+            digest = hashlib.sha256(uploaded_bytes).hexdigest()
+            with st.spinner("Preparing reference comparison…"):
+                matches = compare_with_cloud_dataset(uploaded_bytes, analysis_kind, digest)
+            if matches:
+                st.success(f"Comparison complete. Ranked {len(matches)} closest reference images.")
+                st.dataframe(pd.DataFrame(matches)[["Dataset reference", "Similarity (%)"]], use_container_width=True, hide_index=True)
+                st.caption("Similarity is a visual-neighbour score, not a probability, confidence level, species identification or biological equivalence. Review the source images and metadata before interpretation.")
+            else:
+                st.warning("No matching image files were found for this category in the cloud bucket. Check the dataset folder names and upload coverage.")
+        except Exception as exc:
+            st.error("Dataset comparison could not be completed.")
+            st.exception(exc)
+
+
 # -------------------- NAVIGATION --------------------
 logo_path = APP_DIR / "assets" / "microscope360_logo.jpg"
 if logo_path.exists():
@@ -475,7 +613,6 @@ st.sidebar.caption("Integrated Microbiology · AI · Research · Learning")
 page = st.sidebar.radio("Navigate", [
     "Home", "Research Sample Identification", "Image Upload", "Image Library",
     "Crystal Violet Analysis", "Microscopy & Morphology",
-    "Rule-Based Image Analysis",
     "Organism Database", "Treatment Database", "Research Results",
     "AI Laboratory", "AI Predictions", "AI Segmentation",
     "Biofilm Transport Simulation", "AI Model Management",
@@ -511,9 +648,8 @@ if page == "Home":
     st.metric("Trained AI models", f)
     st.info("The AI Laboratory is included. Train models only after adding correctly labelled, representative images and checking class balance.")
     st.info("The platform includes the research workflow, AI dataset and training tools, segmentation workspace, prediction interface, model registry and transport simulation. Predictions remain inactive until suitable models have been trained.")
-    st.subheader("Conventional image analysis · no AI required")
-    st.write("Use the Rule-Based Image Analysis module to quantify visible image features such as stained-area coverage, object count, size distribution, circularity and aspect ratio. These are image measurements and morphology descriptors, not definitive organism identification.")
-    st.caption("AI-assisted analysis remains a separate option and can be combined with conventional measurements later.")
+    st.subheader("Dataset-supported image comparison")
+    st.write("Crystal Violet Analysis and Microscopy & Morphology now include an optional non-AI visual comparison against reference images in the connected cloud dataset. This is a preliminary similarity aid, not a trained classifier or diagnostic result.")
     st.subheader("Recommended workflow")
     st.markdown("1. Register each sample and replicate.\n2. Upload its image.\n3. Analyse Crystal Violet images or document microscopy findings.\n4. Save results against the Sample ID.\n5. Compare treatment groups and export the data.")
 
@@ -973,6 +1109,9 @@ elif page == "Crystal Violet Analysis":
             st.download_button("Download black-stain / white-background mask", image_bytes(mask), "BIOFILM360PZ_CV_mask.png", "image/png")
             st.download_button("Download detection overlay", image_bytes(Image.fromarray(overlay)), "BIOFILM360PZ_CV_overlay.png", "image/png")
 
+        st.divider()
+        show_dataset_comparison(f.getvalue(), "Crystal Violet / biofilm", "crystal_violet")
+
 # -------------------- MICROSCOPY & MORPHOLOGY --------------------
 elif page == "Microscopy & Morphology":
     st.title("Microscopy & Morphology")
@@ -1033,6 +1172,9 @@ elif page == "Microscopy & Morphology":
             st.error(f"Could not read this image: {exc}")
             image_data = None
             image_name = ""
+
+    if image_data is not None:
+        show_dataset_comparison(image_data, "Microscopy / morphology", "morphology")
 
     st.divider()
     st.subheader("2. Record microscopy observations")
@@ -1389,187 +1531,6 @@ elif page == "Microscopy & Morphology":
         "Microscopy morphology is descriptive. Do not use appearance alone "
         "to confirm species identity; use validated identification methods."
     )
-
-# -------------------- RULE-BASED IMAGE ANALYSIS --------------------
-elif page == "Rule-Based Image Analysis":
-    st.title("Rule-Based Microscopy & Biofilm Image Analysis")
-    st.write("A conventional computer-vision workspace. Measurements are calculated directly from pixel values and geometric rules; no AI model or external API is used.")
-    st.warning("This module measures image features. It cannot establish bacterial species identity from morphology or staining alone. Results depend on image quality, staining, focus, magnification, segmentation settings and validation against reference images.")
-
-    uploaded_rule = st.file_uploader(
-        "Upload a microscopy or biofilm image",
-        type=["jpg", "jpeg", "png", "tif", "tiff"],
-        key="rule_based_image_upload",
-    )
-    if uploaded_rule is not None:
-        try:
-            raw_bytes = uploaded_rule.getvalue()
-            pil_image = ImageOps.exif_transpose(Image.open(BytesIO(raw_bytes))).convert("RGB")
-            rgb_image = np.asarray(pil_image)
-            height, width = rgb_image.shape[:2]
-            st.image(pil_image, caption=f"Original image · {uploaded_rule.name}", use_container_width=True)
-            st.caption(f"Image dimensions: {width:,} × {height:,} pixels · {len(raw_bytes):,} bytes")
-
-            c1, c2 = st.columns(2)
-            with c1:
-                analysis_target = st.selectbox(
-                    "Analysis target",
-                    ["Bacterial / fungal morphology", "Crystal Violet biofilm coverage", "General stained-area coverage"],
-                    key="rule_analysis_target",
-                )
-                threshold_mode = st.selectbox(
-                    "Segmentation method",
-                    ["Automatic threshold (Otsu)", "Dark structures on light background", "Bright structures on dark background"],
-                    key="rule_threshold_mode",
-                )
-            with c2:
-                min_area = st.slider("Ignore objects smaller than (pixels)", 1, 500, 8, key="rule_min_area")
-                smooth = st.slider("Noise reduction", 0, 5, 1, key="rule_smoothing")
-
-            st.subheader("Optional physical scale calibration")
-            sc1, sc2 = st.columns(2)
-            with sc1:
-                known_distance = st.number_input("Known scale-bar distance (µm)", min_value=0.0, value=0.0, step=0.1, key="rule_known_um")
-            with sc2:
-                scale_pixels = st.number_input("Pixels spanning that distance", min_value=0.0, value=0.0, step=1.0, key="rule_scale_px")
-            um_per_pixel = known_distance / scale_pixels if known_distance > 0 and scale_pixels > 0 else None
-
-            if not OPENCV_AVAILABLE:
-                st.error("The image-measurement engine needs OpenCV. Add `opencv-python-headless` to requirements.txt and redeploy. The rest of MICROSCOPE360 remains usable.")
-            else:
-                rgb = rgb_image.copy()
-                bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-                gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-                if smooth:
-                    ksize = smooth * 2 + 1
-                    gray_work = cv2.GaussianBlur(gray, (ksize, ksize), 0)
-                else:
-                    gray_work = gray
-
-                if threshold_mode == "Automatic threshold (Otsu)":
-                    _, binary = cv2.threshold(gray_work, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-                    # Otsu can select the background on bright-field images; compare both polarities.
-                    _, binary_alt = cv2.threshold(gray_work, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                    foreground_fraction = float(np.mean(binary > 0))
-                    if foreground_fraction > 0.70:
-                        binary = binary_alt
-                elif threshold_mode == "Dark structures on light background":
-                    _, binary = cv2.threshold(gray_work, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-                else:
-                    _, binary = cv2.threshold(gray_work, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-
-                # Remove isolated noise and close small gaps. Keep the original mask available for review.
-                kernel = np.ones((3, 3), np.uint8)
-                cleaned = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=1)
-                cleaned = cv2.morphologyEx(cleaned, cv2.MORPH_CLOSE, kernel, iterations=1)
-                count, labels, stats, centroids = cv2.connectedComponentsWithStats(cleaned, connectivity=8)
-
-                objects = []
-                overlay = rgb.copy()
-                overlay_mask = np.zeros((height, width), dtype=np.uint8)
-                for component_id in range(1, count):
-                    x, y, w, h, area = [int(v) for v in stats[component_id]]
-                    if area < min_area:
-                        continue
-                    component = (labels[y:y+h, x:x+w] == component_id).astype(np.uint8) * 255
-                    contours, _ = cv2.findContours(component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                    perimeter = float(cv2.arcLength(contours[0], True)) if contours else 0.0
-                    circularity = float(4.0 * np.pi * area / (perimeter * perimeter)) if perimeter > 0 else 0.0
-                    aspect_ratio = float(max(w, h) / max(1, min(w, h)))
-                    if circularity >= 0.72 and aspect_ratio < 1.5:
-                        morphology_label = "Coccus-like / near-round object"
-                    elif aspect_ratio >= 2.0:
-                        morphology_label = "Rod-like / elongated object"
-                    elif aspect_ratio >= 1.5:
-                        morphology_label = "Oval / moderately elongated object"
-                    else:
-                        morphology_label = "Irregular or indeterminate object"
-                    object_mask = labels == component_id
-                    overlay_mask[object_mask] = 255
-                    objects.append({
-                        "Object": len(objects) + 1,
-                        "Area (px²)": area,
-                        "Width (px)": w,
-                        "Height (px)": h,
-                        "Aspect ratio": round(aspect_ratio, 3),
-                        "Circularity": round(circularity, 3),
-                        "Morphology descriptor": morphology_label,
-                        "Area (µm²)": round(area * (um_per_pixel ** 2), 4) if um_per_pixel else None,
-                    })
-
-                overlay[overlay_mask > 0] = (255, 40, 190)
-                roi_pixels = int(height * width)
-                foreground_pixels = int(np.count_nonzero(overlay_mask))
-                coverage = 100.0 * foreground_pixels / roi_pixels if roi_pixels else 0.0
-                object_df = pd.DataFrame(objects)
-
-                st.subheader("Measured image features")
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Detected objects", f"{len(objects):,}")
-                m2.metric("Foreground coverage", f"{coverage:.2f}%")
-                m3.metric("Image area", f"{roi_pixels:,} px")
-                m4.metric("Scale", f"{um_per_pixel:.5g} µm/px" if um_per_pixel else "Not calibrated")
-
-                st.subheader("Segmentation quality check")
-                st.write("Inspect the mask and overlay before interpreting measurements. Incorrect segmentation can inflate object counts or coverage.")
-                mask_image = Image.fromarray(overlay_mask, mode="L")
-                threshold_image = Image.fromarray(cleaned, mode="L")
-                p1, p2, p3 = st.columns(3)
-                p1.image(pil_image, caption="Original", use_container_width=True)
-                p2.image(threshold_image, caption="Threshold mask", use_container_width=True)
-                p3.image(Image.fromarray(overlay), caption="Detected structures in pink", use_container_width=True)
-
-                if objects:
-                    st.subheader("Object-level morphology measurements")
-                    st.dataframe(object_df, use_container_width=True, hide_index=True)
-                    desc_counts = object_df["Morphology descriptor"].value_counts().rename_axis("Descriptor").reset_index(name="Count")
-                    st.subheader("Morphology descriptor distribution")
-                    st.dataframe(desc_counts, use_container_width=True, hide_index=True)
-                    if um_per_pixel:
-                        mean_size = float(object_df["Area (µm²)"].mean())
-                        st.metric("Mean detected object area", f"{mean_size:.4g} µm²")
-                    else:
-                        st.info("Provide a valid scale-bar calibration to convert pixel measurements into micrometres. Magnification alone is not sufficient unless the image calibration is known.")
-                else:
-                    st.warning("No objects passed the current minimum-area filter. Adjust the threshold mode or lower the minimum object size, then inspect the mask again.")
-
-                # Simple colour summaries are descriptive only and do not call Gram reaction automatically.
-                if analysis_target != "Bacterial / fungal morphology":
-                    hsv_image = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-                    saturation = hsv_image[:, :, 1]
-                    coloured_fraction = float(np.mean(saturation > 45) * 100.0)
-                    st.subheader("Stain / colour summary")
-                    st.metric("Pixels with noticeable colour saturation", f"{coloured_fraction:.2f}%")
-                    st.caption("Colour saturation is a descriptive image statistic. It is not a validated Gram-positive/Gram-negative classifier or a viability measurement.")
-
-                export_df = object_df.copy()
-                if export_df.empty:
-                    export_df = pd.DataFrame(columns=["Object", "Area (px²)", "Width (px)", "Height (px)", "Aspect ratio", "Circularity", "Morphology descriptor", "Area (µm²)"])
-                st.download_button(
-                    "Download object measurements (CSV)",
-                    data=csv_download(export_df),
-                    file_name="MICROSCOPE360_rule_based_object_measurements.csv",
-                    mime="text/csv",
-                    key="rule_based_download_csv",
-                )
-                st.download_button(
-                    "Download segmentation mask (PNG)",
-                    data=image_bytes(mask_image),
-                    file_name="MICROSCOPE360_rule_based_mask.png",
-                    mime="image/png",
-                    key="rule_based_download_mask",
-                )
-                st.download_button(
-                    "Download detection overlay (PNG)",
-                    data=image_bytes(Image.fromarray(overlay)),
-                    file_name="MICROSCOPE360_rule_based_overlay.png",
-                    mime="image/png",
-                    key="rule_based_download_overlay",
-                )
-                st.subheader("Interpretation boundaries")
-                st.markdown("- **Measured:** pixel area, object dimensions, aspect ratio, circularity, detected-object count and thresholded foreground coverage.\n- **Descriptive:** round, rod-like, elongated or irregular image objects.\n- **Not established:** bacterial genus/species, Gram reaction, viability, biofilm thickness or clinical identity.\n- **Next validation step:** compare outputs with manually annotated images from known organisms, stains and imaging conditions before using measurements in research conclusions.")
-        except Exception as exc:
-            st.error(f"The image could not be analysed: {type(exc).__name__}: {exc}")
 
 # -------------------- ORGANISM DATABASE --------------------
 elif page == "Organism Database":
@@ -2346,8 +2307,8 @@ elif page == "About the Project":
     st.write("MICRO-SCOPE360 is an integrated microbiology platform for structured sample registration, Crystal Violet image segmentation, microscopy observations, organism and treatment reference records, and comparison of experimental groups.")
     st.subheader("Measurement interpretation")
     st.markdown(""" - Crystal Violet stained-area percentage is a threshold-based image metric. - Crystal Violet staining does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a known scale is supplied. - Area conversion assumes square pixels and a valid image calibration. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. """)
-    st.subheader("Conventional image analysis and limitations")
-    st.markdown(""" - Rule-Based Image Analysis uses classical computer-vision operations and geometric descriptors; it does not require an AI model or external API. - It reports segmentation-dependent pixel coverage, object count, area, dimensions, aspect ratio and circularity. - Morphology labels are image descriptors only and cannot confirm organism identity, Gram reaction, viability or biofilm thickness. - Physical dimensions require valid image scale calibration. - Inspect masks and overlays and validate the method against manually annotated reference images before research use. """)
+    st.subheader("Dataset comparison and limitations")
+    st.markdown(""" - Crystal Violet Analysis and Microscopy & Morphology include an optional non-AI comparison with reference images in the connected cloud dataset. - The initial comparison uses colour-distribution and texture descriptors to rank visually similar reference images; it is not a trained AI model. - Similarity scores are not probabilities and cannot establish organism identity, Gram reaction, viability, biofilm thickness or treatment efficacy. - Results depend on dataset coverage, staining, image quality, magnification and acquisition conditions. - Validate comparisons against manually reviewed reference images before drawing research conclusions. """)
     st.subheader("AI module and limitations")
     st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
