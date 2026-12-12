@@ -965,15 +965,22 @@ def _workbench_isometric_scene(lab_name, idx, cfg):
         active=(oid==cfg["targets"][idx])
         fill="#e8f8f6" if active else "#f8fbfd"
         edge="#0e9f91" if active else "#9db4c0"
-        parts.append(f"""<g transform="translate({x} {y})"> <path d="M-78 48 L-60 60 L60 60 L78 48 L60 35 L-60 35Z" fill="#8aa8b5" opacity=".18"/>
-          <path d="M-82 -5 L-65 -19 L65 -19 L82 -5 L65 48 L-65 48Z" fill="{fill}" stroke="{edge}" stroke-width="{3 if active else 1.8}"/>
-          <path d="M-82 -5 L-65 -19 L65 -19 L82 -5" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/>
-          <g transform="translate(0 9) scale(.78)">{_workbench_3d_object_art(oid,label,active,lab_name)}</g>
-          <text x="0" y="75" text-anchor="middle" font-size="13" font-weight="800" fill="#24475a">{html.escape(label)}</text>
-          <text x="0" y="91" text-anchor="middle" font-size="9" font-weight="800" fill="{'#087f73' if active else '#8297a2'}">{'CURRENT ACTION' if active else 'AVAILABLE'}</text>
-          {('<rect x="-84" y="-22" width="168" height="120" rx="12" fill="none" stroke="#16a394" stroke-width="2.5" stroke-dasharray="5 4"/>' if active else '')}
-        </g>""") return f"""<svg viewBox="0 0 1010 470" role="img" aria-label="Isometric microbiology laboratory bench with selectable apparatus" style="width:100%;height:auto;display:block">
-    <defs><linearGradient id="labWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fcff"/><stop offset="1" stop-color="#e9f2f6"/></linearGradient><linearGradient id="benchTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dceaf0"/><stop offset="1" stop-color="#b7cdd7"/></linearGradient><filter id="benchShadow"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#31566a" flood-opacity=".18"/></filter></defs>
+        stroke_width = 3 if active else 1.8
+        status_color = "#087f73" if active else "#8297a2"
+        status_label = "CURRENT ACTION" if active else "AVAILABLE"
+        active_outline = '<rect x="-84" y="-22" width="168" height="120" rx="12" fill="none" stroke="#16a394" stroke-width="2.5" stroke-dasharray="5 4"/>' if active else ""
+        object_art = _workbench_3d_object_art(oid, label, active, lab_name)
+        parts.append(
+            f'<g transform="translate({x} {y})">'
+            '<path d="M-78 48 L-60 60 L60 60 L78 48 L60 35 L-60 35Z" fill="#8aa8b5" opacity=".18"/>'
+            f'<path d="M-82 -5 L-65 -19 L65 -19 L82 -5 L65 48 L-65 48Z" fill="{fill}" stroke="{edge}" stroke-width="{stroke_width}"/>'
+            '<path d="M-82 -5 L-65 -19 L65 -19 L82 -5" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/>'
+            f'<g transform="translate(0 9) scale(.78)">{object_art}</g>'
+            f'<text x="0" y="75" text-anchor="middle" font-size="13" font-weight="800" fill="#24475a">{html.escape(label)}</text>'
+            f'<text x="0" y="91" text-anchor="middle" font-size="9" font-weight="800" fill="{status_color}">{status_label}</text>'
+            f'{active_outline}</g>'
+        )
+    return f"""<svg viewBox="0 0 1010 470" role="img" aria-label="Isometric microbiology laboratory bench with selectable apparatus" style="width:100%;height:auto;display:block"> <defs><linearGradient id="labWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fcff"/><stop offset="1" stop-color="#e9f2f6"/></linearGradient><linearGradient id="benchTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dceaf0"/><stop offset="1" stop-color="#b7cdd7"/></linearGradient><filter id="benchShadow"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#31566a" flood-opacity=".18"/></filter></defs>
     <rect width="1010" height="470" rx="20" fill="url(#labWall)"/>
     <path d="M0 300 L1010 300 L1010 470 L0 470Z" fill="#edf3f6"/>
     <path d="M25 25 H985" stroke="#d6e4eb" stroke-width="2"/>
