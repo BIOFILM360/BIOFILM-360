@@ -10,6 +10,8 @@ import time
 from io import BytesIO, StringIO
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
@@ -559,13 +561,162 @@ def render_morphology_study_profile(name):
     st.markdown(f"**Important microbiological characteristics** \n{profile['characteristics']}")
     st.markdown("**Pathogenesis — conceptual sequence**")
     for i, step in enumerate(profile['pathogenesis'], 1):
-        st.markdown(f"{i}. {step}")
+        with st.expander(f"Stage {i} · {step.split('.')[0][:85]}"):
+            st.write(step)
+            st.caption("Learning point: connect this stage with the organism's virulence factors and the clinical manifestation that may follow.")
     st.markdown(f"**Diseases caused / associated** \n{profile['diseases']}")
     st.markdown(f"**Transmission** \n{profile['transmission']}")
     st.markdown(f"**Prevention and control** \n{profile['prevention']}")
     st.markdown(f"**Laboratory diagnosis and confirmation** \n{profile['diagnosis']}")
     st.info(profile['caution'])
 
+
+
+
+
+MORPHOLOGY_COMMONS_TERMS = {
+    "Staphylococcus": '"Staphylococcus" microscopy Gram stain',
+    "Streptococcus": '"Streptococcus" microscopy Gram stain -pneumoniae',
+    "Streptococcus pneumoniae": '"Streptococcus pneumoniae" Gram stain microscopy',
+    "Escherichia coli": '"Escherichia coli" Gram stain microscopy',
+    "Neisseria gonorrhoeae": '"Neisseria gonorrhoeae" Gram stain microscopy',
+    "Candida albicans": '"Candida albicans" microscopy Gram stain yeast',
+}
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_builtin_morphology_reference_index(organism_names):
+    """Fetch up to 15 fixed, attribution-linked microscopy references per selected class. Existing curated links are included first; Commons search fills the library where relevant files are available. Returned images are cached for 24 hours. """
+    records=[]
+    for organism in organism_names:
+        seen=set()
+        for item in MORPHOLOGY_REFERENCE_ATLAS:
+            if item["organism"]==organism and item["url"] not in seen:
+                records.append(dict(item)); seen.add(item["url"])
+        # Query Commons only for this selected branch; never search unrelated organisms.
+        if len(seen)<10:
+            params={"action":"query","generator":"search","gsrsearch":"filetype:bitmap "+MORPHOLOGY_COMMONS_TERMS[organism],
+                    "gsrnamespace":6,"gsrlimit":30,"prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":700,"format":"json"}
+            try:
+                req=Request("https://commons.wikimedia.org/w/api.php?"+urlencode(params),headers={"User-Agent":"MicroScope360 educational morphology reference/1.0 (Streamlit app)"})
+                with urlopen(req,timeout=5) as response:
+                    payload=json.loads(response.read().decode("utf-8"))
+                pages=(payload.get("query",{}).get("pages",{}) or {}).values()
+                for page in sorted(pages,key=lambda x:x.get("title","")):
+                    title=page.get("title","")
+                    low=title.lower()
+                    # Keep the intended organism identity clear; do not mix pneumococcus
+                    # into the generic Streptococcus class.
+                    if organism=="Streptococcus" and "pneumoniae" in low: continue
+                    if organism=="Streptococcus pneumoniae" and "pneumoniae" not in low: continue
+                    ii=(page.get("imageinfo") or [{}])[0]
+                    url=ii.get("thumburl") or ii.get("url")
+                    if not url or url in seen: continue
+                    meta=ii.get("extmetadata",{})
+                    license_name=(meta.get("LicenseShortName",{}) or {}).get("value","See source page")
+                    source="https://commons.wikimedia.org/wiki/"+title.replace(" ","_")
+                    records.append({"organism":organism,"caption":title.replace("File:","")+" · Wikimedia Commons",
+                                    "url":url,"source":source,"licence":license_name+" · see source page"})
+                    seen.add(url)
+                    if len(seen)>=10: break
+            except Exception:
+                # App remains usable offline with its curated starter references.
+                pass
+    # Extract features only from actual image bytes; failures are skipped, never counted.
+    indexed=[]
+    for item in records:
+        try:
+            req=Request(item["url"],headers={"User-Agent":"MicroScope360 educational morphology reference/1.0"})
+            with urlopen(req,timeout=5) as response:
+                body=response.read(8*1024*1024+1)
+            if len(body)>8*1024*1024: continue
+            feat=extract_cell_morphology(body)
+            if feat.get("vector") is None or feat.get("object_count",0)<3: continue
+            indexed.append({**item,"vector":feat["vector"],"shape_label":feat["shape_label"],"object_count":feat["object_count"]})
+        except Exception:
+            continue
+    return indexed
+
+def compare_morphology_to_builtin(upload_bytes, organism_names, group, gram, arrangement):
+    refs=get_builtin_morphology_reference_index(tuple(organism_names))
+    query=extract_cell_morphology(upload_bytes)
+    if query.get("vector") is None:
+        return {"error":"OpenCV is unavailable; install opencv-python-headless to compare image morphology.","counts":{},"candidates":[],"reference_count":len(refs)}
+    q=np.asarray(query["vector"],dtype=np.float32)
+    grouped={}
+    for ref in refs: grouped.setdefault(ref["organism"],[]).append(ref)
+    candidates=[]
+    for name in organism_names:
+        profile_name=MORPHOLOGY_CLASS_PROFILE.get(name)
+        profile=ORGANISM_PROFILES.get(profile_name) if profile_name else None
+        if not profile or not _morphology_compatible(profile,group,gram,arrangement,query["shape_label"]):
+            continue
+        items=grouped.get(name,[])
+        if not items: continue
+        distances=[float(np.linalg.norm(q-np.asarray(x["vector"],dtype=np.float32))) for x in items]
+        candidates.append({"name":name,"distance":float(np.median(distances)),"reference_count":len(items),
+                           "fit":"Closer morphology alignment" if float(np.median(distances))<=0.35 else "Partial morphology alignment" if float(np.median(distances))<=0.70 else "Weak morphology alignment",
+                           "examples":items[:3],"morphology":profile.get("morphology","")})
+    candidates.sort(key=lambda x:x["distance"])
+    return {"counts":{name:len(grouped.get(name,[])) for name in organism_names},"candidates":candidates,
+            "reference_count":len(refs),"warnings":["Reference images vary in staining, magnification, preparation and image quality. Similarity is a study aid, not organism confirmation.",
+            "The target is 10 images per organism where suitable public images are available. Actual usable counts are displayed; unavailable images are not duplicated or fabricated."]}
+# Curated starter teaching images; supplemented by live Wikimedia Commons image discovery.
+# CDC PHIL images are public-domain educational material with attribution;
+# Commons images retain their individual Creative Commons licence on source page.
+MORPHOLOGY_REFERENCE_ATLAS = [
+ {"organism":"Staphylococcus","caption":"Staphylococcus aureus Gram stain — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Staphylococcus_aureus_Gram_stain.jpg","source":"https://commons.wikimedia.org/wiki/File:Staphylococcus_aureus_Gram_stain.jpg","licence":"CC BY-SA 4.0 — attribution/share-alike"},
+ {"organism":"Staphylococcus","caption":"Staphylococcus aureus Gram-stained cocci — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Staphylococcus_aureus_Gram.jpg","source":"https://commons.wikimedia.org/wiki/File:Staphylococcus_aureus_Gram.jpg","licence":"GFDL / CC BY-SA — see source page"},
+ {"organism":"Staphylococcus","caption":"Staphylococcus clusters and arrangements — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Staphylococcus_in_Magnification_of_4000X.jpg","source":"https://commons.wikimedia.org/wiki/File:Staphylococcus_in_Magnification_of_4000X.jpg","licence":"CC BY-SA — see source page"},
+ {"organism":"Staphylococcus","caption":"Staphylococcus haemolyticus Gram stain — genus-level comparison","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Staphylococcus_haemolyticus_in_Gram_staining.jpg","source":"https://commons.wikimedia.org/wiki/File:Staphylococcus_haemolyticus_in_Gram_staining.jpg","licence":"Wikimedia Commons — CC licence on source page; different Staphylococcus species"},
+ {"organism":"Streptococcus","caption":"Streptococcus pyogenes chains — CDC PHIL 2109","url":"https://wwwn.cdc.gov/phil/PHIL_Images/09132002/00003/PHIL_2109_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=2109","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Streptococcus","caption":"Streptococcus pyogenes chains — CDC PHIL 2110 (Pappenheim stain)","url":"https://wwwn.cdc.gov/phil/PHIL_Images/09132002/00004/PHIL_2110_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=2110","licence":"CDC PHIL — public-domain educational use; not a Gram stain"},
+ {"organism":"Streptococcus","caption":"Streptococcus pyogenes Gram stain — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Gram_stain_of_Streptococcus_pyogenes.jpg","source":"https://commons.wikimedia.org/wiki/File:Gram_stain_of_Streptococcus_pyogenes.jpg","licence":"CC BY 3.0 — attribution"},
+ {"organism":"Streptococcus pneumoniae","caption":"S. pneumoniae reference photomicrograph — CDC PHIL 2111","url":"https://wwwn.cdc.gov/phil/PHIL_Images/09132002/00005/PHIL_2111_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=2111","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Streptococcus pneumoniae","caption":"S. pneumoniae Gram stain — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Gram_stain_of_Streptococcus_pneumoniae.jpg","source":"https://commons.wikimedia.org/wiki/File:Gram_stain_of_Streptococcus_pneumoniae.jpg","licence":"CC0 / public domain dedication on source page"},
+ {"organism":"Escherichia coli","caption":"E. coli Gram-stained rods — CDC PHIL 2112","url":"https://wwwn.cdc.gov/phil/PHIL_Images/09132002/00030/PHIL_2112_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=2112","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Escherichia coli","caption":"E. coli Gram-stained rods — CDC PHIL 24573","url":"https://wwwn.cdc.gov/phil/PHIL_Images/24573/24573_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=24573","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Escherichia coli","caption":"E. coli Gram stain — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Escherichia_coli_Gram_Stain.jpg","source":"https://commons.wikimedia.org/wiki/File:Escherichia_coli_Gram_Stain.jpg","licence":"CC BY-SA 4.0 — attribution/share-alike"},
+ {"organism":"Neisseria gonorrhoeae","caption":"Intracellular gonococcal diplococci — CDC PHIL 3846","url":"https://wwwn.cdc.gov/phil/PHIL_Images/3846/3846_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=3846","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Neisseria gonorrhoeae","caption":"Gonococcal smear with intracellular diplococci — CDC PHIL 3694","url":"https://wwwn.cdc.gov/phil/PHIL_Images/20041118/78b5f275be13447a8d1a0e365019244f/3694_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=3694","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Neisseria gonorrhoeae","caption":"Gonococcal smear — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Neisseria_gonorrhoeae_and_pus_cells_Gram_stain.jpg","source":"https://commons.wikimedia.org/wiki/File:Neisseria_gonorrhoeae_and_pus_cells_Gram_stain.jpg","licence":"CC BY-SA 4.0 — attribution/share-alike"},
+ {"organism":"Candida albicans","caption":"C. albicans germ-tube formation — CDC PHIL 26757","url":"https://wwwn.cdc.gov/phil/PHIL_Images/26757/26757_lores.jpg","source":"https://wwwn.cdc.gov/phil/Details.aspx?pid=26757","licence":"CDC PHIL — public-domain educational use; credit CDC"},
+ {"organism":"Candida albicans","caption":"Candida albicans Gram-stained budding yeast and pseudohyphae — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Candida_albicans_-_Gram_stain.jpg","source":"https://commons.wikimedia.org/wiki/File:Candida_albicans_-_Gram_stain.jpg","licence":"CC BY-SA 4.0 — attribution/share-alike"},
+ {"organism":"Candida albicans","caption":"Microscopic morphology of C. albicans in Gram-stained sputum — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Microscopic_morphology_of_Candida_albicans_in_Gram_staining_of_sputum.jpg","source":"https://commons.wikimedia.org/wiki/File:Microscopic_morphology_of_Candida_albicans_in_Gram_staining_of_sputum.jpg","licence":"Wikimedia Commons — see individual file licence"},
+ {"organism":"Candida albicans","caption":"Budding yeast and pseudohyphae in Gram-stained culture — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Yeast_Cells,_Budding_Forms,_and_Pseudohyphae_in_Gram-Stained_Culture.jpg","source":"https://commons.wikimedia.org/wiki/File:Yeast_Cells,_Budding_Forms,_and_Pseudohyphae_in_Gram-Stained_Culture.jpg","licence":"CC BY-SA 4.0 — attribution/share-alike"},
+ {"organism":"Candida albicans","caption":"Candida with pseudohyphae — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Candida_with_pseudohyphae.jpg","source":"https://commons.wikimedia.org/wiki/File:Candida_with_pseudohyphae.jpg","licence":"Wikimedia Commons — see individual file licence"},
+]
+
+def render_morphology_reference_atlas(organism_names=None):
+    selected=[x for x in MORPHOLOGY_REFERENCE_ATLAS if organism_names is None or x["organism"] in organism_names]
+    st.caption(f"{len(selected)} curated teaching images currently listed for this pathway. These are visual references, not a validated diagnostic training set.")
+    cols=st.columns(2)
+    for i,item in enumerate(selected):
+        with cols[i%2]:
+            try:
+                st.image(item["url"],caption=item["caption"],use_container_width=True)
+            except Exception:
+                st.info("Image preview unavailable right now; use the source link below.")
+            st.markdown(f"[Open original / attribution]({item['source']})")
+            st.caption(item["licence"])
+
+def render_morphology_quiz():
+    questions=[
+      ("Which arrangement most strongly suggests Staphylococcus?",["Clusters","Long chains","Lancet-shaped diplococci","Budding yeast"],"Clusters"),
+      ("Which organism is classically described as lancet-shaped diplococci?",["E. coli","S. pneumoniae","S. aureus","C. albicans"],"S. pneumoniae"),
+      ("Which of these is a Gram-negative diplococcus?",["N. gonorrhoeae","Streptococcus spp.","Staphylococcus spp.","Candida albicans"],"N. gonorrhoeae"),
+      ("Which morphology is typical of E. coli?",["Short rods","Cocci in clusters","Pseudohyphae","Cocci in chains"],"Short rods"),
+      ("Which feature supports a fungal Candida pathway?",["Budding yeast / pseudohyphae","Gram-negative rods","Lancet-shaped diplococci","Cocci in clusters"],"Budding yeast / pseudohyphae"),
+    ]
+    score=0
+    answers=[]
+    for i,(q,opts,correct) in enumerate(questions):
+        ans=st.radio(q,opts,key=f"morph_quiz_{i}",index=None)
+        answers.append((ans,correct))
+    if st.button("Check morphology quiz",key="morph_quiz_check"):
+        score=sum(1 for a,c in answers if a==c)
+        st.success(f"Your score: {score}/{len(questions)}")
+        for i,(a,c) in enumerate(answers,1):
+            st.write(f"Question {i}: {'Correct' if a==c else 'Correct answer: '+c}")
 
 def morphology_focus_class(organism):
     """Map cloud labels to one of the six permitted morphology study classes."""
@@ -705,10 +856,10 @@ def detect_gram_stain(image_bytes):
         label="Uncertain / insufficient stain-colour signal"
         gram="Not specified"
     elif p_share>=58 and p_count>n_count*1.20:
-        label="Purple / blue dominant — Gram-positive pattern"
+        label="Gram-positive"
         gram="Gram-positive"
     elif n_share>=58 and n_count>p_count*1.20:
-        label="Pink / red dominant — Gram-negative pattern"
+        label="Gram-negative"
         gram="Gram-negative"
     else:
         label="Mixed or ambiguous purple/pink staining"
@@ -753,7 +904,7 @@ def extract_cell_morphology(image_bytes):
     mask=cv2.morphologyEx(mask,cv2.MORPH_CLOSE,k,iterations=1)
     n,lab,stats,centroids=cv2.connectedComponentsWithStats(mask,8)
     min_area=max(5,int(mask.size*0.000002)); max_area=max(min_area+1,int(mask.size*0.008))
-    aspects=[]; circs=[]; areas=[]; centres=[]; eccentricities=[]
+    aspects=[]; circs=[]; areas=[]; centres=[]; eccentricities=[]; accepted_component_ids=[]
     for i in range(1,n):
         x,y,w,h,area=[int(v) for v in stats[i]]
         if not (min_area<=area<=max_area):
@@ -770,8 +921,14 @@ def extract_cell_morphology(image_bytes):
             ecc=float(np.sqrt(max(0.0,1.0-(min(ma,mi)/max(ma,mi))**2))) if max(ma,mi)>0 else 0.0
         else:
             ecc=min(1.0,max(0.0,(aspect-1.0)/max(aspect,1.0)))
-        aspects.append(float(aspect)); circs.append(float(circularity)); areas.append(float(area)); centres.append(centroids[i]); eccentricities.append(ecc)
+        aspects.append(float(aspect)); circs.append(float(circularity)); areas.append(float(area)); centres.append(centroids[i]); eccentricities.append(ecc); accepted_component_ids.append(i)
 
+    # Rebuild the preview from accepted cell-sized components only. This prevents
+    # large merged background regions / edge bars from appearing as a black strip.
+    cleaned_mask=np.zeros_like(mask)
+    for component_id in accepted_component_ids:
+        cleaned_mask[lab==component_id]=255
+    mask=cleaned_mask
     count=len(aspects)
     if count:
         a=np.asarray(aspects); c=np.asarray(circs); e=np.asarray(eccentricities)
@@ -1515,33 +1672,33 @@ elif page == "Microscopy & Morphology":
 
             st.subheader("2 · Automatic stain assessment and slide observations")
             stain_result=detect_gram_stain(raw)
-            sc1,sc2,sc3=st.columns(3)
-            sc1.metric("Automatic stain assessment", stain_result["label"])
-            sc2.metric("Purple / blue signal", f"{stain_result['purple_share']:.1f}%")
-            sc3.metric("Pink / red signal", f"{stain_result['pink_share']:.1f}%")
-            st.caption("Colour-based stain assessment is an estimate. Confirm that the image is a properly Gram-stained smear; lighting, camera white balance and background can alter colour.")
-            auto_choice={"Gram-positive":"Gram-positive","Gram-negative":"Gram-negative"}.get(stain_result["gram"],"Uncertain / mixed")
             c1,c2,c3=st.columns(3)
             with c1:
-                organism_group=st.selectbox("Specimen group",["Bacterium","Fungus / yeast","Unknown / mixed"],key="morph_group_v4")
+                organism_group=st.selectbox("Specimen group",["Bacterium","Fungus / yeast"],key="morph_group_v5")
             with c2:
-                stain_override=st.selectbox("Stain result used for filtering",["Use automatic estimate","Gram-positive","Gram-negative","Acid-fast / special stain","Not a Gram stain / fungal preparation","Uncertain / mixed"],index=0,key="morph_stain_override_v4")
+                stain_override=st.selectbox("Stain classification used",["Use automatic estimate","Gram-positive","Gram-negative","Fungus"],index=0,key="morph_stain_override_v5")
             with c3:
-                arrangement=st.selectbox("Observed arrangement (confirm or correct the image hint)",["Use automatic hint","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable","Not specified"],key="morph_arrangement_v4")
-            if stain_override=="Use automatic estimate":
-                gram=auto_choice if auto_choice in ("Gram-positive","Gram-negative") else "Not specified"
-            elif stain_override=="Not a Gram stain / fungal preparation":
+                arrangement=st.selectbox("Observed arrangement (confirm or correct the image hint)",["Use automatic hint","Single cells","Pairs / diplococci","Clusters","Chains","Tetrads / packets","Budding yeast","Pseudohyphae","Hyphae","Mixed / variable","Not specified"],key="morph_arrangement_v5")
+            if stain_override=="Fungus" or organism_group=="Fungus / yeast":
+                displayed_stain="Fungus"
                 gram="Not a Gram stain"
-            elif stain_override=="Uncertain / mixed":
-                gram="Not specified"
-            else:
+            elif stain_override in ("Gram-positive","Gram-negative"):
+                displayed_stain=stain_override
                 gram=stain_override
+            else:
+                displayed_stain=stain_result["gram"] if stain_result["gram"] in ("Gram-positive","Gram-negative") else "Uncertain / mixed"
+                gram=displayed_stain if displayed_stain in ("Gram-positive","Gram-negative") else "Not specified"
+            st.metric("Automatic stain assessment",displayed_stain)
+            if displayed_stain=="Fungus":
+                st.caption("Fungal pathway selected. Colour alone cannot reliably distinguish Candida from Gram-positive bacteria; confirm yeast / pseudohyphae morphology on the image.")
+            else:
+                st.caption("Colour-based Gram assessment is an estimate. Lighting, camera white balance, stain quality and background can alter the result. Confirm the stain visually.")
             if arrangement=="Use automatic hint":
                 # Only use a conservative single-cell hint as a hard filter;
                 # clustered/pair-like fields remain open because segmentation
                 # cannot reliably separate diplococci from touching cocci.
-                arrangement="Single cells" if morphology["arrangement_hint"].startswith("Mostly separated") else "Not specified"
-                st.info(f"Automated shape/arrangement hint: **{morphology['shape_label']}** · {morphology['arrangement_hint']}. Ambiguous groupings are not used as a hard filter; confirm visually.")
+                arrangement="Not specified"
+                st.info(f"Automated shape/arrangement hint: **{morphology['shape_label']}** · {morphology['arrangement_hint']}. This hint is descriptive only and is not used as a hard filter; confirm visually.")
             else:
                 st.caption(f"Image-derived arrangement hint: {morphology['arrangement_hint']}")
 
@@ -1556,17 +1713,52 @@ elif page == "Microscopy & Morphology":
                 study_names = ["Neisseria gonorrhoeae", "Escherichia coli"]
                 branch_label = "Gram-negative pathway"
             else:
-                study_names = list(MORPHOLOGY_STUDY_PROFILES.keys())
-                branch_label = "Study profiles — select / confirm a stain pathway to narrow this list"
+                study_names = []
+                branch_label = "No organism branch selected"
             st.subheader("3 · Microbiology study guide")
             st.caption(f"{branch_label} · Educational profiles are built into this app and available offline.")
             for study_name in study_names:
                 with st.expander(MORPHOLOGY_STUDY_PROFILES[study_name]["heading"], expanded=(len(study_names)==1)):
                     render_morphology_study_profile(study_name)
 
-            st.subheader("4 · Compare against the labelled cloud dataset")
-            st.caption("Study algorithm: blue/purple → Gram-positive → Staphylococcus (clusters), Streptococcus (chains), or S. pneumoniae (lancet-shaped diplococci); pink/red → Gram-negative → N. gonorrhoeae (kidney-shaped diplococci) or E. coli (bacilli); fungal preparation → C. albicans (budding yeast / pseudohyphae). Only these six classes are eligible for cloud comparison. Other cloud organisms are ignored and remain stored unchanged.")
-            if st.button("Compare with the six study organisms",type="primary",key="morph_run_dataset_v3"):
+            st.subheader("4 · Built-in reference comparison")
+            st.caption("First stage: compare the uploaded image with the built-in public microscopy reference library for the selected pathway. The library targets 10 usable images per organism; the actual usable count is shown and no missing images are duplicated.")
+            local_result=None
+            if study_names:
+                local_signature=(hashlib.sha256(raw).hexdigest(),tuple(study_names),gram,arrangement,organism_group)
+                if st.session_state.get("morph_builtin_signature")!=local_signature:
+                    with st.spinner("Loading and comparing built-in microscopy references…"):
+                        local_result=compare_morphology_to_builtin(raw,study_names,organism_group,gram,arrangement)
+                    st.session_state["morph_builtin_result"]=local_result
+                    st.session_state["morph_builtin_signature"]=local_signature
+                else:
+                    local_result=st.session_state.get("morph_builtin_result")
+                if local_result and local_result.get("error"):
+                    st.warning(local_result["error"])
+                elif local_result:
+                    counts=local_result.get("counts",{})
+                    count_cols=st.columns(len(study_names))
+                    for col,name in zip(count_cols,study_names):
+                        col.metric(name, f"{counts.get(name,0)} usable refs", help="Actual successfully downloaded and segmented reference images")
+                    if local_result.get("candidates"):
+                        st.markdown("**Built-in reference matches**")
+                        for rank,item in enumerate(local_result["candidates"],1):
+                            with st.expander(f"{rank}. {item['name']} · {item['fit']} · {item['reference_count']} references",expanded=(rank==1)):
+                                st.write(f"**Typical morphology:** {item['morphology']}")
+                                cols=st.columns(3)
+                                for col,example in zip(cols,item["examples"]):
+                                    with col:
+                                        st.image(example["url"],caption=example["caption"],use_container_width=True)
+                                        st.markdown(f"[Source / licence]({example['source']})")
+                    else:
+                        st.info("No reliable built-in reference match was produced for this image. Check image quality and the selected pathway.")
+                    for warning in local_result.get("warnings",[]): st.caption(warning)
+            else:
+                st.info("Select or confirm a Gram-positive, Gram-negative or fungal pathway to run the built-in comparison.")
+
+            st.subheader("5 · Compare with your Hugging Face cloud dataset")
+            st.caption("Second stage: this is a separate comparison against your private cloud collection. Only the matching classes among the six study organisms are considered; all other cloud data remain untouched.")
+            if st.button("Compare with cloud dataset",type="primary",key="morph_run_dataset_v3",disabled=not study_names):
                 with st.spinner("Building a reference index for the six permitted study organisms…"):
                     cloud_result=compare_morphology_to_cloud(raw,organism_group,gram,arrangement)
                 st.session_state["morph_dataset_result_v3"]=cloud_result
@@ -1598,10 +1790,35 @@ elif page == "Microscopy & Morphology":
                     if result.get("warnings"):
                         for warning in result["warnings"]:
                             st.caption(warning)
+                    local_top=(local_result.get("candidates",[]) if local_result and not local_result.get("error") else [])
+                    cloud_top=result.get("candidates",[])
+                    if local_top and cloud_top:
+                        local_names={x["name"] for x in local_top[:3]}
+                        cloud_names={x["name"] for x in cloud_top[:3]}
+                        shared=local_names & cloud_names
+                        st.markdown("### Built-in + cloud comparison summary")
+                        if shared:
+                            st.success("Both reference stages independently include: "+", ".join(sorted(shared))+". This agreement is supportive only, not species confirmation.")
+                        else:
+                            st.warning("The built-in and cloud reference rankings do not currently agree. Review the image, stain pathway and reference quality; do not force a species-level result.")
             elif result and signature!=current_signature:
                 st.info("Your slide observations changed. Run the comparison again to update the organism differential.")
 
-            st.subheader("5 · Save microscopy observation")
+            st.subheader("6 · Quick organism comparison")
+            comparison_rows = [
+                ("Staphylococcus", "Staphylococcaceae", "Cocci", "Clusters", "Catalase positive; S. aureus commonly coagulase positive"),
+                ("Streptococcus", "Streptococcaceae", "Cocci", "Chains / pairs", "Catalase negative; diverse genus"),
+                ("S. pneumoniae", "Streptococcaceae", "Lancet-shaped cocci", "Diplococci / short chains", "Encapsulated; alpha-haemolytic in typical culture"),
+                ("N. gonorrhoeae", "Neisseriaceae", "Kidney-shaped cocci", "Diplococci; may be intracellular", "Oxidase positive; fastidious; STI pathogen"),
+                ("E. coli", "Enterobacteriaceae", "Short rods", "Usually single", "Facultative anaerobe; lactose fermentation common"),
+                ("C. albicans", "Debaryomycetaceae", "Budding yeast", "Budding cells / pseudohyphae", "Dimorphic growth forms; germ-tube test is a presumptive clue"),
+            ]
+            st.dataframe(pd.DataFrame(comparison_rows,columns=["Organism","Family","Microscopic form","Typical arrangement","Important clue"]),use_container_width=True,hide_index=True)
+
+            st.subheader("7 · Test your knowledge")
+            render_morphology_quiz()
+
+            st.subheader("8 · Save microscopy observation")
             candidate_names=(result.get("candidate_names",[]) if result and signature==current_signature else [])
             save_options=list(dict.fromkeys(["Unknown / unidentified organism"]+MAIN_ORGANISMS+candidate_names))
             with st.form("morph_save_dataset_v3",clear_on_submit=False):
