@@ -980,18 +980,34 @@ def _workbench_isometric_scene(lab_name, idx, cfg):
             f'<text x="0" y="91" text-anchor="middle" font-size="9" font-weight="800" fill="{status_color}">{status_label}</text>'
             f'{active_outline}</g>'
         )
-    return f"""<svg viewBox="0 0 1010 470" role="img" aria-label="Isometric microbiology laboratory bench with selectable apparatus" style="width:100%;height:auto;display:block"> <defs><linearGradient id="labWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fcff"/><stop offset="1" stop-color="#e9f2f6"/></linearGradient><linearGradient id="benchTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dceaf0"/><stop offset="1" stop-color="#b7cdd7"/></linearGradient><filter id="benchShadow"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#31566a" flood-opacity=".18"/></filter></defs>
-    <rect width="1010" height="470" rx="20" fill="url(#labWall)"/>
-    <path d="M0 300 L1010 300 L1010 470 L0 470Z" fill="#edf3f6"/>
-    <path d="M25 25 H985" stroke="#d6e4eb" stroke-width="2"/>
-    <text x="34" y="49" font-size="12" font-weight="900" letter-spacing="2" fill="#557789">MICROSCOPE360 · VIRTUAL LABORATORY</text>
-    <text x="975" y="49" text-anchor="end" font-size="11" font-weight="800" fill="#0d827b">CHECKPOINT {idx+1:02d} / 10</text>
-    <path d="M30 78 L980 78 L955 425 L55 425Z" fill="url(#benchTop)" stroke="#8eaab7" stroke-width="2" filter="url(#benchShadow)"/>
-    <path d="M55 425 L955 425 L935 450 L75 450Z" fill="#7897a5" opacity=".75"/>
-    <path d="M55 425 L75 450 M955 425 L935 450" stroke="#587887" stroke-width="3"/>
-    {''.join(parts)}
-    <text x="505" y="459" text-anchor="middle" font-size="10" fill="#527181">Select apparatus using the arrow keys, then confirm the action.</text>
-    </svg>""" def render_practical_workbench(lab_name, idx, state_key): """Render a single isometric workspace and arrow-key-operated apparatus selector.""" cfg = WORKBENCH_CONFIG.get(lab_name) if not cfg: return None target = cfg["targets"][idx] result = cfg["result_labels"][idx] st.markdown(f"""<div style="background:linear-gradient(115deg,#102b46,#164e63 58%,#0f766e);padding:17px 21px;border-radius:18px;color:white;margin:8px 0 12px;box-shadow:0 12px 28px rgba(15,45,65,.18)">
+    # Build the SVG from ordinary strings rather than a multiline f-string.
+    # This avoids parser ambiguity in hosted Python environments.
+    scene = [
+        '<svg viewBox="0 0 1010 470" role="img" aria-label="Isometric microbiology laboratory bench with selectable apparatus" style="width:100%;height:auto;display:block">',
+        '<defs><linearGradient id="labWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fcff"/><stop offset="1" stop-color="#e9f2f6"/></linearGradient><linearGradient id="benchTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dceaf0"/><stop offset="1" stop-color="#b7cdd7"/></linearGradient><filter id="benchShadow"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#31566a" flood-opacity=".18"/></filter></defs>',
+        '<rect width="1010" height="470" rx="20" fill="url(#labWall)"/>',
+        '<path d="M0 300 L1010 300 L1010 470 L0 470Z" fill="#edf3f6"/>',
+        '<path d="M25 25 H985" stroke="#d6e4eb" stroke-width="2"/>',
+        '<text x="34" y="49" font-size="12" font-weight="900" letter-spacing="2" fill="#557789">MICROSCOPE360 · VIRTUAL LABORATORY</text>',
+        '<text x="975" y="49" text-anchor="end" font-size="11" font-weight="800" fill="#0d827b">CHECKPOINT {0:02d} / 10</text>'.format(idx + 1),
+        '<path d="M30 78 L980 78 L955 425 L55 425Z" fill="url(#benchTop)" stroke="#8eaab7" stroke-width="2" filter="url(#benchShadow)"/>',
+        '<path d="M55 425 L955 425 L935 450 L75 450Z" fill="#7897a5" opacity=".75"/>',
+        '<path d="M55 425 L75 450 M955 425 L935 450" stroke="#587887" stroke-width="3"/>',
+        ''.join(parts),
+        '<text x="505" y="459" text-anchor="middle" font-size="10" fill="#527181">Use workspace arrow keys to choose apparatus, then confirm.</text>',
+        '</svg>'
+    ]
+    return ''.join(scene)
+
+
+def render_practical_workbench(lab_name, idx, state_key):
+    """Render a single isometric workspace and arrow-key-operated apparatus selector."""
+    cfg = WORKBENCH_CONFIG.get(lab_name)
+    if not cfg:
+        return None
+    target = cfg["targets"][idx]
+    result = cfg["result_labels"][idx]
+    st.markdown(f"""<div style="background:linear-gradient(115deg,#102b46,#164e63 58%,#0f766e);padding:17px 21px;border-radius:18px;color:white;margin:8px 0 12px;box-shadow:0 12px 28px rgba(15,45,65,.18)">
       <div style="font-size:10px;letter-spacing:.18em;font-weight:900;color:#a5f3fc">MICROSCOPE360 · INTERACTIVE PRACTICAL</div>
       <div style="font-size:24px;font-weight:900;margin-top:4px">{html.escape(cfg['title'])}</div>
       <div style="font-size:13px;color:#dbeafe;margin-top:4px">{html.escape(cfg['subtitle'])}</div>
