@@ -8,6 +8,7 @@ import secrets
 import hmac
 import random
 import time
+import html
 from io import BytesIO, StringIO
 from datetime import date, datetime
 from pathlib import Path
