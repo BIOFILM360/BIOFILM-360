@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import sqlite3
 import json
 import csv
@@ -8,7 +7,6 @@ import secrets
 import hmac
 import random
 import time
-import html
 from io import BytesIO, StringIO
 from datetime import date, datetime
 from pathlib import Path
@@ -455,172 +453,104 @@ LABS = {
 }
 
 
+# -------------------- CLOUD DATASET + REFERENCE COMPARISON --------------------
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
+MAIN_ORGANISMS = ["Staphylococcus aureus", "Escherichia coli", "Candida albicans"]
 
-# Four additional practicals complete the agreed ten-practical learning set.
-def _build_added_lab(stages, intro, summary):
-    challenges=[]
-    steps=[]
-    for stage, explanation, purpose, importance, challenge in stages:
-        challenges.append(challenge)
-        distractors=[
-            "Skip this stage and proceed directly to the final result",
-            "Use an unrelated reagent or instrument from another practical",
-        ]
-        steps.append((stage, explanation, [stage, *distractors], purpose, importance))
-    return {"intro":intro, "summary":summary, "challenges":challenges, "steps":steps}
+# Strict study whitelist for the Microscopy & Morphology comparison pathway.
+# Other organism classes may remain in Hugging Face storage, but are never
+# indexed or compared by this module unless deliberately added here later.
+MORPHOLOGY_FOCUS_ORGANISMS = [
+    "Staphylococcus",
+    "Streptococcus",
+    "Streptococcus pneumoniae",
+    "Escherichia coli",
+    "Neisseria gonorrhoeae",
+    "Candida albicans",
+]
 
-LABS.update({
- "Microscope operation": _build_added_lab([
-  ("Identify the microscope and its components", "Recognise the eyepiece, objectives, stage, condenser, illumination control and focusing controls before beginning. Different microscope designs may arrange controls differently.", "Establishes which components control viewing, illumination and focus.", "Correct component recognition reduces handling errors and supports safe use.", "You are at an unfamiliar teaching microscope. What should you identify first?"),
-  ("Check the instrument and prepare the workspace", "Check that the microscope is stable, the optical surfaces appear clean and the workspace is clear. Report damage rather than attempting an improvised repair.", "Confirms that the instrument is suitable for a teaching session.", "A stable, clean instrument improves image quality and reduces avoidable damage.", "Before placing a slide, what should be checked?"),
-  ("Select and orient the prepared slide", "Use an appropriately labelled prepared teaching slide and orient the coverslip and specimen area for viewing. Handle glass carefully by its edges.", "Places the specimen in the correct viewing position.", "Correct orientation makes the specimen easier to locate and protects the slide.", "The prepared slide is ready. What is the next sensible action?"),
-  ("Secure the slide on the stage", "Position the slide on the stage and secure it using the stage holder. Keep fingers clear of moving mechanical parts.", "Keeps the specimen stable during examination.", "A stable slide prevents drift and accidental contact with the objective.", "How should the slide be held during examination?"),
-  ("Select the starting objective", "Begin with the lowest-power objective suitable for locating the specimen. The field of view is wider and the working distance is greater at lower magnification.", "Makes it easier to find the specimen and establish an initial view.", "Starting at low power reduces the risk of striking the slide with an objective.", "Which objective is most appropriate for initially locating a specimen?"),
-  ("Adjust illumination and diaphragm", "Adjust illumination and the condenser/diaphragm to obtain even, comfortable contrast. Excessive brightness can reduce visible detail.", "Optimises contrast and illumination for the specimen.", "Good illumination helps distinguish structures without unnecessary glare.", "The field looks washed out. Which controls should be reviewed?"),
-  ("Bring the specimen into focus", "Use the appropriate focusing control for the selected objective and microscope design. Watch the specimen image rather than looking away from the viewing field.", "Produces a sharp image of the specimen.", "Careful focusing protects the slide and improves interpretation.", "The specimen is visible but blurred. What is the goal of the next adjustment?"),
-  ("Centre the area of interest", "Move the slide using the mechanical stage controls to centre the area of interest before increasing magnification.", "Places the target structure in the centre of the field.", "The field becomes smaller at higher magnification, so centring first prevents losing the specimen.", "Before changing to a higher objective, what should be done with the target?"),
-  ("Increase magnification appropriately", "Move to a higher-power objective only when needed and follow the microscope's design. Use fine focusing as appropriate; oil immersion is only for an oil-compatible objective and trained instruction.", "Reveals finer detail when the specimen and objective permit it.", "Correct objective selection preserves image quality and prevents equipment damage.", "You need more detail. What should guide the choice of the next objective?"),
-  ("Record observations and leave the microscope safely", "Record magnification, specimen features and limitations. Return the instrument to the designated storage condition according to the teaching laboratory's procedure.", "Creates a traceable observation and protects the instrument after use.", "Good documentation and safe shutdown support reproducibility and equipment care.", "What belongs in the final observation record?"),
- ], "Practise the sequence of setting up, focusing and examining a prepared teaching slide. The simulator represents microscope controls and safe handling concepts.", "Microscope operation depends on correct objective selection, illumination, focusing, slide positioning and careful observation. The simulator does not replace hands-on instruction."),
- "Agar plate inoculation — conceptual model": _build_added_lab([
-  ("Confirm the learning objective and approved teaching material", "Identify the purpose of the demonstration and use only institution-approved, appropriately supervised teaching material. This model does not provide culture conditions or instructions for handling unknown organisms.", "Defines the educational task and its biosafety boundaries.", "Material identity and supervision determine whether a practical activity is appropriate.", "Before beginning the plate simulation, what must be confirmed?"),
-  ("Label the plate conceptually", "The plate identity should be traceable and linked to the relevant teaching exercise. The label is represented on the digital plate in this model.", "Maintains sample traceability.", "Clear labelling prevents mix-ups during observation and recording.", "What prevents confusion between teaching plates?"),
-  ("Recognise the agar surface", "The agar surface is the visual medium in this teaching model. Its appearance can influence how a simulated pattern is interpreted.", "Introduces the surface on which the conceptual pattern is represented.", "Understanding the medium helps learners distinguish the plate from the sample and tools.", "What is the role of the agar surface in the model?"),
-  ("Select the appropriate conceptual transfer tool", "Choose the transfer tool represented by the approved teaching scenario. The animation is symbolic and does not demonstrate real transfer technique.", "Links the sample concept to the plate model.", "Tool selection is part of understanding contamination control and method design.", "Which item represents the transfer tool in this simulation?"),
-  ("Choose a teaching pattern", "Select the conceptual plate pattern relevant to the learning objective. Different patterns are used to teach distribution, isolation concepts or surface coverage.", "Connects the plate layout to the purpose of the exercise.", "The intended pattern determines what observations can reasonably be made.", "What should guide the choice of a plate pattern?"),
-  ("Review the simulated distribution", "Observe how the digital pattern is distributed across the plate. This is an illustrative graphic, not a growth prediction or a validated culture result.", "Builds visual recognition of distribution patterns.", "Distribution affects the quality of subsequent observation.", "After selecting a pattern, what should you inspect?"),
-  ("Consider separation and interpretability", "Assess whether the simulated pattern would allow individual features to be distinguished. Do not infer species identity from colony appearance alone.", "Checks whether the display supports meaningful observation.", "Crowded or overlapping features can limit interpretation.", "What makes a plate pattern difficult to interpret?"),
-  ("Review controls and contamination awareness", "Consider appropriate controls and contamination-prevention principles under the institution's approved SOP. The simulation does not teach organism propagation or incubation settings.", "Highlights quality assurance and contamination awareness.", "Without suitable controls, unexpected appearances may be misinterpreted.", "What should be considered before accepting an observation?"),
-  ("Document the observation", "Record the teaching plate identity, displayed pattern, observations and limitations. Treat the simulated display as a learning illustration only.", "Creates a clear record of the exercise.", "Documentation supports comparison and review.", "What information should be recorded from the simulated plate?"),
-  ("Apply safe completion and disposal principles", "Finish by following the institution's approved containment and disposal rules for the actual material used in teaching. The digital model itself is not a disposal guide.", "Reinforces responsible completion of a microbiology practical.", "Safe completion is part of every laboratory workflow.", "How should real teaching materials be handled after the practical?"),
- ], "A biosafety-limited visual model of agar plate labelling, pattern selection, distribution and interpretation. It deliberately omits operational culture conditions and organism-handling instructions.", "Plate-based practicals require traceability, appropriate teaching material, quality controls, careful observation and institution-approved biosafety procedures. Appearance alone does not identify an organism."),
- "Biofilm formation and Crystal Violet analysis": _build_added_lab([
-  ("Define the comparison and research question", "State what is being compared, such as an untreated reference and clearly defined experimental groups. Distinguish the biological question from the image-analysis method.", "Defines the comparison before measurements are made.", "A clear question prevents selecting measurements after seeing the results.", "Before opening the simulated plate, what should be defined?"),
-  ("Set up sample identity and replicate labels", "Assign unique sample identifiers and replicate labels to each represented group. Keep the relationship between image, sample and treatment traceable.", "Maintains the link between observations and experimental groups.", "Traceability is essential for comparing replicates and avoiding mix-ups.", "How do you keep the wells and images linked to the correct group?"),
-  ("Identify the untreated comparison group", "The untreated group provides a reference for evaluating relative differences. It should be defined consistently with the experimental question.", "Provides a baseline for interpreting group differences.", "Treatment-associated changes cannot be described clearly without a suitable comparator.", "Which group provides the baseline for a treatment comparison?"),
-  ("Select the treatment groups conceptually", "Choose the treatment labels represented in the demonstration. The model does not specify concentrations, exposure periods or wet-lab treatment instructions.", "Organises the groups being compared.", "Clear group definitions are required for valid analysis.", "What should determine the treatment labels in the model?"),
-  ("Review the biofilm image or plate representation", "Inspect the teaching representation and confirm that the image belongs to the intended sample and imaging modality. Crystal Violet plate images and microscopy images should not be treated as interchangeable.", "Confirms the source and type of image being analysed.", "Different imaging modalities represent different structures and require appropriate interpretation.", "What should you check before analysing an uploaded biofilm image?"),
-  ("Select the region of interest", "Choose a representative region of interest (ROI) and avoid including labels, well edges or unrelated background. Apply the same selection logic across comparable images.", "Defines the area used for quantitative image analysis.", "Inconsistent ROI selection can create artificial differences between groups.", "What is the purpose of selecting an ROI?"),
-  ("Review the Crystal Violet signal mask", "Inspect the digital mask to see which pixels are classified as stain-associated signal. The mask is an image-analysis estimate and can be affected by lighting, background and threshold choice.", "Separates the detected stain-associated region from the background.", "Mask quality directly influences calculated coverage and area measurements.", "What does the black-and-white mask represent?"),
-  ("Review quantitative measurements", "Examine measurements such as stained-area coverage, stained area and intensity descriptors. Each value describes image signal, not living-cell count or viability.", "Converts the selected image region into measurable descriptors.", "Understanding measurement meaning prevents overclaiming biological conclusions.", "What does stained-area coverage quantify?"),
-  ("Compare treatment groups with the reference", "Compare replicate-level measurements with the untreated reference and inspect variation. A difference in staining may reflect biomass-associated material, staining variation or image-capture differences.", "Summarises observed differences between groups.", "Controls, replicates and consistent imaging are needed before attributing a difference to treatment.", "How should treatment-associated image differences be assessed?"),
-  ("Report findings and limitations", "Report the image modality, ROI method, measurements, replicate structure and limitations. Crystal Violet staining does not directly measure viability and image-derived differences do not alone prove treatment efficacy.", "Produces a scientifically cautious interpretation.", "Transparent limitations protect against claims beyond the method's evidence.", "What important limitation should accompany a Crystal Violet image result?"),
- ], "A simulated biofilm research workflow covering controls, group labels, image review, ROI selection, mask inspection, measurements and cautious treatment comparison. It does not prescribe experimental growth or treatment conditions.", "Crystal Violet image analysis quantifies stain-associated image features such as coverage and intensity. It does not directly measure viability, and treatment effects require controlled experiments, replicates and suitable independent measurements."),
- "Complement Fixation Test (CFT)": _build_added_lab([
-  ("Define the antigen–antibody question", "Clarify which antigen–antibody relationship the test is intended to investigate and ensure the teaching example uses a defined assay system.", "Establishes the immunological question being tested.", "The interpretation depends on the identity and suitability of the assay components.", "What should be established before interpreting a complement fixation test?"),
-  ("Identify the patient or test serum role", "The test serum is assessed for the relevant antibody activity in the context of the selected assay. The simulator uses a labelled teaching sample rather than patient material.", "Identifies the sample whose antibody activity is being evaluated.", "Sample identity and appropriate controls are essential for valid interpretation.", "Which component represents the test sample in the model?"),
-  ("Select the corresponding antigen conceptually", "The antigen must correspond to the intended antibody question. The simulation represents antigen selection without giving reagent preparation or assay operating conditions.", "Provides the specific binding partner for the test antibody.", "An inappropriate antigen can lead to an uninterpretable result.", "Which component must correspond to the antibody being investigated?"),
-  ("Understand the role of complement", "Complement is a functional component that may be consumed when the relevant antigen–antibody reaction occurs. Its availability is assessed indirectly through the indicator system.", "Connects the primary immune reaction to the indicator reaction.", "Complement consumption is the central principle behind the test.", "What is the role of complement in this assay?"),
-  ("Review the primary antigen–antibody reaction", "In the conceptual positive pathway, a specific antigen–antibody reaction fixes or consumes complement. The model illustrates this as complement becoming unavailable to the indicator system.", "Represents the primary immune-complex event.", "This event determines the direction of the later indicator reaction.", "What happens to complement in the positive fixation pathway?"),
-  ("Introduce the indicator system conceptually", "The indicator system uses sensitised red blood cells as a visible readout of whether complement remains available. This is represented symbolically in the simulator.", "Provides a visible readout of residual complement activity.", "Without the indicator system, complement fixation is not read through haemolysis.", "Which component provides the visible indicator reaction?"),
-  ("Observe the simulated haemolysis outcome", "If complement remains available, it can act in the indicator system and haemolysis occurs. If complement has been fixed in the primary reaction, the indicator red cells remain intact.", "Links complement availability to the observed red-cell outcome.", "Correctly distinguishing haemolysis from no haemolysis is essential for interpretation.", "What does haemolysis indicate about complement availability?"),
-  ("Compare positive and negative control patterns", "Review the expected control behaviour before assigning a result. Controls establish that the antigen, serum, complement and indicator system behaved appropriately.", "Checks that the indicator system and assay conditions support interpretation.", "Unexpected controls can invalidate the sample result.", "Why must the control patterns be checked before reading the sample?"),
-  ("Interpret the test result", "No haemolysis in a valid test system is consistent with complement fixation and a positive reaction. Haemolysis indicates that complement remained available and is consistent with a negative reaction, subject to valid controls.", "Assigns the result using the defined CFT principle.", "Confusing haemolysis with complement fixation reverses the interpretation.", "In a valid CFT, what does no haemolysis indicate?"),
-  ("Document the result and limitations", "Record the sample identity, control outcomes, haemolysis observation, interpretation and limitations. The test is an indirect immunological method and must be interpreted using the validated assay procedure.", "Creates a traceable result with appropriate context.", "Accurate reporting prevents the indicator reaction from being mistaken for direct organism detection.", "What should be included in the final CFT report?"),
- ], "An interactive conceptual Complement Fixation Test model showing the primary antigen–antibody reaction, complement availability and sensitised red-cell indicator outcome.", "In a valid CFT, a positive reaction fixes/consumes complement, so indicator red cells remain intact (no haemolysis). A negative reaction leaves complement available, producing haemolysis in the indicator system."),
-})
-
-# A common drag/tap simulation engine. Each practical supplies its own sequence
-# and visual objects; the original Streamlit decision quiz remains unchanged.
-INTERACTIVE_BENCHES = {
- "PCR — DNA amplification": [
-  ("question","🧭","Define assay question"),("sample","🧬","Review DNA sample"),("primers","🧩","Select primers"),("components","🧪","Review reaction components"),("controls","🎛️","Set controls"),("workflow","🧼","Contamination control"),("cycles","🔁","Thermal-cycle concept"),("detection","📈","Choose detection"),("quality","🔎","Review run quality"),("report","📝","Record result")],
- "Ouchterlony — double immunodiffusion": [
-  ("question","🧭","Define comparison"),("gel","🟨","Select gel plate"),("layout","🕳️","Plan well layout"),("antibody","🟣","Place antibody well"),("antigen_a","🔵","Place antigen A"),("antigen_b","🟢","Place antigen B"),("diffusion","〰️","Observe diffusion"),("lines","➰","Inspect precipitin lines"),("pattern","🔍","Classify line pattern"),("record","📝","Record interpretation")],
- "Gram staining": [
-  ("smear","🧫","Prepare teaching smear"),("dry","🌬️","Review smear preparation"),("fix","🔥","Understand fixation concept"),("crystal","🟣","Apply primary stain"),("iodine","🟤","Apply mordant concept"),("decolorizer","💧","Observe differential decolorization"),("safranin","🩷","Apply counterstain"),("rinse","🚿","Review rinse stage"),("microscope","🔬","Examine stained cells"),("interpret","🔎","Interpret Gram reaction")],
- "Antimicrobial susceptibility — disk diffusion": [
-  ("question","🧭","Confirm test purpose"),("organism","🧫","Confirm test organism"),("plate","🟡","Select teaching plate"),("inoculum","🧪","Review inoculum concept"),("discs","💊","Place antimicrobial discs"),("incubation","⏳","Review validated test stage"),("zones","⭕","Observe inhibition zones"),("measure","📏","Measure zones"),("breakpoints","📊","Apply valid breakpoints"),("report","📝","Record interpretation")],
- "Chicken-egg inoculation — conceptual model": [
-  ("purpose","🧭","Define learning objective"),("model","🥚","Select egg model"),("identity","🏷️","Confirm sample identity"),("safety","🛡️","Review biosafety boundary"),("route","📍","Identify route conceptually"),("controls","🎛️","Review controls"),("observation","🔎","Observe model outcome"),("interpret","📊","Interpret evidence"),("limitations","⚠️","Review limitations"),("record","📝","Record learning outcome")],
- "ELISA — enzyme-linked immunosorbent assay": [
-  ("format","🧭","Choose ELISA format"),("plate","🧫","Select plate"),("capture","🟦","Identify capture component"),("block","🛡️","Represent blocking"),("sample","🧪","Add sample conceptually"),("wash","💧","Represent washing"),("detection","🟣","Add detection component"),("substrate","🎨","Develop signal conceptually"),("reader","📟","Read signal"),("controls","📊","Interpret controls")],
- "Microscope operation": [
-  ("instrument","🔬","Identify microscope"),("check","🧽","Check instrument"),("slide","🪟","Orient slide"),("stage","📌","Secure slide"),("objective","🔍","Select starting objective"),("light","💡","Adjust illumination"),("focus","🎯","Focus specimen"),("centre","↔️","Centre specimen"),("magnify","🔎","Increase magnification"),("record","📝","Record observations")],
- "Agar plate inoculation — conceptual model": [
-  ("safety","🛡️","Confirm teaching safety"),("label","🏷️","Label teaching plate"),("agar","🟡","Select agar model"),("tool","🧪","Select transfer tool"),("pattern","〰️","Choose pattern"),("distribute","🖌️","Represent distribution"),("separation","🔍","Review separation"),("controls","🎛️","Review controls"),("record","📝","Record observation"),("dispose","♻️","Complete safely")],
- "Biofilm formation and Crystal Violet analysis": [
-  ("question","🧭","Define comparison"),("labels","🏷️","Label sample groups"),("control","⚪","Set untreated reference"),("treatment","🧪","Select treatment groups"),("image","🖼️","Review biofilm image"),("roi","🔲","Select ROI"),("mask","◩","Inspect stain mask"),("measure","📏","Review measurements"),("compare","📊","Compare groups"),("report","📝","Report limitations")],
- "Complement Fixation Test (CFT)": [
-  ("question","🧭","Define antigen-antibody question"),("serum","🩸","Select test serum"),("antigen","🧫","Select corresponding antigen"),("complement","🧩","Review complement role"),("reaction","🔗","Represent primary reaction"),("indicator","🔴","Add indicator system"),("haemolysis","🫧","Observe haemolysis"),("controls","🎛️","Review controls"),("interpret","📊","Interpret CFT"),("report","📝","Record result")],
+MORPHOLOGY_CLASS_PROFILE = {
+    "Staphylococcus": "Staphylococcus aureus",
+    "Streptococcus": "Streptococcus spp.",
+    "Streptococcus pneumoniae": "Streptococcus pneumoniae",
+    "Escherichia coli": "Escherichia coli",
+    "Neisseria gonorrhoeae": "Neisseria gonorrhoeae",
+    "Candida albicans": "Candida albicans",
 }
 
-def _interactive_bench_html(lab_name, step_index=0):
-    # Native Streamlit quiz controls validate every answer before progression.
-    items = INTERACTIVE_BENCHES.get(lab_name, [])
-    idx = max(0, min(int(step_index or 0), max(len(items)-1, 0)))
-    safe_name = html.escape(lab_name)
-    current = items[idx] if items else ("","🧪","Practical setup")
-    accent_sets = {
-        "PCR": ("#1769aa", "#54c6d7", "#e7f5ff", "#123d63"),
-        "Ouchterlony": ("#7251b5", "#e3b4f4", "#f7efff", "#39275f"),
-        "Gram": ("#7251b5", "#ed78a8", "#fff0f5", "#47285f"),
-        "Antimicrobial": ("#16866d", "#f0b94f", "#fff7e5", "#194b42"),
-        "Chicken-egg": ("#b77936", "#e8c77b", "#fff7e9", "#68431f"),
-        "ELISA": ("#2563a6", "#6dc5bd", "#edf8ff", "#173f67"),
-        "Microscope": ("#276e88", "#78c5d9", "#edfaff", "#17465b"),
-        "Agar plate": ("#b17a2d", "#f2c86d", "#fff8e8", "#684919"),
-        "Biofilm": ("#16866d", "#9c78d4", "#effaf5", "#194b42"),
-        "Complement": ("#b34c69", "#e6a1b2", "#fff1f4", "#642c40"),
-    }
-    palette = next((v for k,v in accent_sets.items() if k.lower() in lab_name.lower()), accent_sets["ELISA"])
-    primary, secondary, pale, ink = palette
-    object_catalogs = {
-        "Gram staining": [("smear","🧫","Prepared smear"),("dry","🌬️","Slide preparation"),("fix","🔥","Fixation concept"),("crystal","🟣","Crystal violet"),("iodine","🟤","Gram's iodine"),("decolorizer","💧","Decolorizer"),("safranin","🩷","Safranin"),("rinse","🚿","Wash bottle"),("microscope","🔬","Microscope"),("interpret","🦠","Stained cells")],
-        "PCR — DNA amplification": [("question","🧭","Assay question"),("sample","🧬","DNA template"),("primers","🧩","Primers"),("components","🧪","Reaction mix"),("controls","🎛️","Assay controls"),("workflow","🧼","Clean workflow"),("cycles","🔁","Thermal cycler"),("detection","📈","Detection system"),("quality","🔎","Run quality"),("report","📝","Result record")],
-        "Ouchterlony — double immunodiffusion": [("question","🧭","Comparison plan"),("gel","🟪","Agar gel plate"),("layout","🕳️","Well pattern"),("antibody","🟣","Antibody"),("antigen_a","🔵","Antigen A"),("antigen_b","🟢","Antigen B"),("diffusion","〰️","Diffusion fronts"),("lines","➰","Precipitin lines"),("pattern","🔍","Line pattern"),("record","📝","Interpretation")],
-        "Antimicrobial susceptibility — disk diffusion": [("question","🧭","Test purpose"),("organism","🦠","Test organism"),("plate","🟡","Agar plate"),("inoculum","🧪","Inoculum concept"),("discs","💊","Antimicrobial discs"),("incubation","⏳","Validated test stage"),("zones","⭕","Inhibition zones"),("measure","📏","Zone measurement"),("breakpoints","📊","Interpretive criteria"),("report","📝","Result report")],
-        "Chicken-egg inoculation — conceptual model": [("purpose","🧭","Learning objective"),("model","🥚","Egg model"),("identity","🏷️","Sample identity"),("safety","🛡️","Safety boundary"),("route","📍","Route illustration"),("controls","🎛️","Model controls"),("observation","🔎","Model outcome"),("interpret","📊","Evidence review"),("limitations","⚠️","Model limitations"),("record","📝","Learning record")],
-        "ELISA — enzyme-linked immunosorbent assay": [("format","🧭","ELISA format"),("plate","🧫","Microplate"),("capture","🟦","Capture antibody"),("block","🛡️","Blocking step"),("sample","🧪","Sample"),("wash","💧","Wash buffer"),("detection","🟣","Detection antibody"),("substrate","🎨","Enzyme substrate"),("reader","📟","Plate reader"),("controls","📊","Assay controls")],
-        "Microscope operation": [("instrument","🔬","Microscope"),("check","🧽","Lens paper"),("slide","🪟","Prepared slide"),("stage","📌","Stage clips"),("objective","🔍","Objective lenses"),("light","💡","Illuminator"),("focus","🎯","Focus controls"),("centre","↔️","Specimen position"),("magnify","🔎","Higher magnification"),("record","📝","Observation record")],
-        "Agar plate inoculation — conceptual model": [("safety","🛡️","Safety check"),("label","🏷️","Plate label"),("agar","🟡","Agar plate"),("tool","🧪","Transfer tool model"),("pattern","〰️","Pattern guide"),("distribute","🖌️","Distribution model"),("separation","🔍","Colony separation"),("controls","🎛️","Teaching controls"),("record","📝","Observation record"),("dispose","♻️","Safe disposal")],
-        "Biofilm formation and Crystal Violet analysis": [("question","🧭","Study question"),("labels","🏷️","Sample labels"),("control","⚪","Untreated control"),("treatment","🧪","Treatment groups"),("image","🖼️","Crystal Violet image"),("roi","🔲","ROI selection"),("mask","◩","Stain mask"),("measure","📏","Image measurements"),("compare","📊","Group comparison"),("report","📝","Research report")],
-        "Complement Fixation Test (CFT)": [("question","🧭","Test question"),("serum","🩸","Test serum"),("antigen","🧫","Antigen"),("complement","🧩","Complement"),("reaction","🔗","Primary reaction"),("indicator","🔴","Indicator RBCs"),("haemolysis","🫧","Haemolysis pattern"),("controls","🎛️","Test controls"),("interpret","📊","CFT interpretation"),("report","📝","Result record")],
-    }
-    display_items = object_catalogs.get(lab_name, items)
-    stage_cards=[]
-    for j,(key,emoji,label) in enumerate(display_items):
-        status = "current" if j == idx else ("past" if j < idx else "future")
-        stage_cards.append(f'<div class="object {status}" style="--i:{j}"><div class="object-icon">{emoji}</div><div class="object-name">{html.escape(label)}</div><div class="object-sub">{j+1:02d}</div></div>')
-    title = html.escape(current[2])
-    # Each practical gets a different central specimen/equipment illustration.
-    if lab_name.startswith("Gram"):
-        hero = '''<g class="float"><rect x="245" y="115" width="330" height="125" rx="20" fill="#d9e8f5" stroke="#7695ad" stroke-width="5"/><rect x="270" y="133" width="280" height="88" rx="13" fill="#f8fbff"/><g class="cells-purple"><circle cx="320" cy="160" r="10"/><circle cx="348" cy="179" r="9"/><circle cx="372" cy="151" r="10"/><circle cx="400" cy="186" r="9"/><circle cx="428" cy="160" r="10"/></g><g class="cells-pink"><rect x="465" y="150" width="36" height="12" rx="6" transform="rotate(24 483 156)"/><rect x="495" y="184" width="38" height="12" rx="6" transform="rotate(-18 514 190)"/><rect x="450" y="194" width="34" height="11" rx="6" transform="rotate(12 467 199)"/></g><path d="M280 104h260" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".8"/></g><text x="410" y="270" text-anchor="middle" class="hero-label">STAINING SLIDE · GRAM REACTION</text>'''
-    elif lab_name.startswith("Antimicrobial"):
-        hero = '''<g class="float"><circle cx="410" cy="175" r="105" fill="#f3dba7" stroke="#b78c4b" stroke-width="8"/><circle cx="410" cy="175" r="88" fill="#d7b777"/><g fill="#b47c42" opacity=".8">''' + ''.join(f'<circle cx="{335+(n%5)*34}" cy="{125+(n//5)*30}" r="4"/>' for n in range(18)) + '''</g><g fill="#fff" stroke="#a9b4be" stroke-width="4"><circle cx="365" cy="145" r="19"/><circle cx="455" cy="150" r="19"/><circle cx="410" cy="213" r="19"/></g><g class="zones"><circle cx="365" cy="145" r="38" fill="none" stroke="#fff" stroke-width="8" opacity=".9"/><circle cx="455" cy="150" r="30" fill="none" stroke="#fff" stroke-width="7" opacity=".9"/></g></g><text x="410" y="300" text-anchor="middle" class="hero-label">AGAR PLATE · DISCS · INHIBITION HALOS</text>'''
-    elif lab_name.startswith("Ouchterlony"):
-        hero = '''<g class="float"><rect x="240" y="75" width="340" height="210" rx="22" fill="#e8ddf7" stroke="#a28ac9" stroke-width="5"/><rect x="258" y="93" width="304" height="174" rx="15" fill="#f7f1ff"/><circle cx="410" cy="178" r="17" fill="#7b59b6"/><circle cx="410" cy="116" r="12" fill="#3e9bd1"/><circle cx="355" cy="215" r="12" fill="#43a88d"/><circle cx="465" cy="215" r="12" fill="#e1a54b"/><path class="diffuse" d="M410 133 Q410 151 410 160 M397 190 Q375 201 366 207 M423 190 Q445 201 454 207" fill="none" stroke="#d19b48" stroke-width="5" stroke-linecap="round"/></g><text x="410" y="315" text-anchor="middle" class="hero-label">AGAR GEL · ANTIGEN / ANTIBODY WELLS</text>'''
-    elif lab_name.startswith("PCR"):
-        hero = '''<g class="float"><rect x="300" y="80" width="220" height="190" rx="22" fill="#dcecf7" stroke="#7199b7" stroke-width="5"/><rect x="320" y="101" width="180" height="145" rx="14" fill="#f9fdff"/><g fill="#4d9fc4">''' + ''.join(f'<circle cx="{345+(n%4)*43}" cy="{125+(n//4)*35}" r="11"/>' for n in range(12)) + '''</g><path class="helix" d="M350 260 C390 225 430 295 470 260 M350 280 C390 315 430 245 470 280" fill="none" stroke="#7556bd" stroke-width="6" stroke-linecap="round"/><path d="M355 258l0 23 M380 248l0 44 M405 260l0 22 M430 272l0 20 M455 258l0 22" stroke="#fff" stroke-width="3"/></g><text x="410" y="320" text-anchor="middle" class="hero-label">THERMAL CYCLER · DNA AMPLIFICATION MODEL</text>'''
-    elif lab_name.startswith("ELISA"):
-        hero = '''<g class="float"><rect x="245" y="105" width="330" height="145" rx="18" fill="#d9e9f4" stroke="#7297b3" stroke-width="5"/><rect x="260" y="120" width="300" height="115" rx="12" fill="#f7fbff"/>''' + ''.join(f'<ellipse cx="{286+(n%6)*48}" cy="{145+(n//6)*42}" rx="15" ry="11" fill="{["#77c5c2","#e8c16b","#9b80ce","#e68ba5"][(n+idx)%4]}" stroke="#fff" stroke-width="3"/>' for n in range(18)) + '''</g><text x="410" y="285" text-anchor="middle" class="hero-label">MICROPLATE · COLOUR SIGNAL</text>'''
-    elif lab_name.startswith("Microscope"):
-        hero = '''<g class="float"><path d="M360 75h75l30 38-25 23-34-34h-46z" fill="#5d8297" stroke="#2d556d" stroke-width="5"/><rect x="390" y="125" width="26" height="90" rx="10" fill="#88aabd"/><path d="M400 205 Q330 205 330 250h160q0-45-55-45" fill="#7899aa" stroke="#3f6578" stroke-width="5"/><rect x="295" y="245" width="230" height="18" rx="8" fill="#4c7084"/><rect x="375" y="180" width="90" height="14" rx="6" fill="#d9edf5"/><circle cx="410" cy="190" r="12" fill="#e4c76b"/></g><text x="410" y="300" text-anchor="middle" class="hero-label">MICROSCOPE · SLIDE · OBJECTIVE</text>'''
-    elif lab_name.startswith("Biofilm"):
-        hero = '''<g class="float"><rect x="250" y="95" width="320" height="160" rx="22" fill="#dce9e4" stroke="#7ca99b" stroke-width="5"/><rect x="268" y="113" width="284" height="124" rx="14" fill="#f7fbf8"/><path d="M280 215 Q320 180 355 208 T430 200 T540 205" fill="none" stroke="#2f9277" stroke-width="13" stroke-linecap="round"/><g fill="#8b6cc5">''' + ''.join(f'<circle cx="{300+(n%8)*31}" cy="{150+(n//8)*24}" r="{5+(n%3)*2}"/>' for n in range(24)) + '''</g><rect class="roi" x="350" y="135" width="135" height="75" rx="8" fill="none" stroke="#e6a744" stroke-width="5" stroke-dasharray="10 7"/></g><text x="410" y="292" text-anchor="middle" class="hero-label">BIOFILM SAMPLE · CRYSTAL VIOLET · ROI</text>'''
-    elif lab_name.startswith("Complement"):
-        hero = '''<g class="float"><rect x="255" y="95" width="310" height="165" rx="22" fill="#f5e2e7" stroke="#c98c9c" stroke-width="5"/><g fill="#d96f8b" stroke="#a84664" stroke-width="2">''' + ''.join(f'<circle cx="{300+(n%6)*42}" cy="{135+(n//6)*38}" r="13"/>' for n in range(18)) + '''</g><g fill="#f4c56a" stroke="#c18d36" stroke-width="3"><path d="M410 112l10 18 20 3-15 14 4 20-19-10-18 10 4-20-15-14 20-3z"/></g><path class="pulse" d="M280 275h260" stroke="#c65e7c" stroke-width="5" stroke-linecap="round"/></g><text x="410" y="310" text-anchor="middle" class="hero-label">COMPLEMENT · INDICATOR RBC MODEL</text>'''
-    elif lab_name.startswith("Chicken-egg"):
-        hero = '''<g class="float"><path d="M410 65 C320 65 300 175 330 245 C350 292 470 292 490 245 C520 175 500 65 410 65Z" fill="#fff9e8" stroke="#c5a66b" stroke-width="6"/><ellipse cx="410" cy="185" rx="53" ry="68" fill="#efc66f" stroke="#c9963e" stroke-width="5"/><path d="M360 120q50-40 100 0" fill="none" stroke="#e5d2a6" stroke-width="8"/></g><text x="410" y="320" text-anchor="middle" class="hero-label">EGG MODEL · CONCEPTUAL ANATOMY</text>'''
-    else:
-        hero = '''<g class="float"><circle cx="410" cy="175" r="102" fill="#f3e0b7" stroke="#c39a59" stroke-width="7"/><circle cx="410" cy="175" r="84" fill="#fff8e9"/>''' + ''.join(f'<circle cx="{350+(n%5)*30}" cy="{135+(n//5)*30}" r="8" fill="#c18d4a"/>' for n in range(15)) + '''</g><text x="410" y="300" text-anchor="middle" class="hero-label">AGAR PLATE · COLONY MODEL</text>'''
-    return f'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-*{{box-sizing:border-box}}body{{margin:0;font-family:Inter,ui-sans-serif,system-ui,Arial;background:transparent;color:{ink}}}.shell{{border-radius:22px;overflow:hidden;background:linear-gradient(135deg,#f8fbff 0%,{pale} 48%,#fff 100%);border:1px solid #d8e3ee;box-shadow:0 12px 32px rgba(28,57,88,.10)}}.top{{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;background:linear-gradient(105deg,{ink},{primary});color:white}}.eyebrow{{font-size:10px;letter-spacing:.15em;text-transform:uppercase;opacity:.78;font-weight:800}}.top strong{{font-size:15px;display:block;margin-top:3px}}.count{{background:#ffffff24;border:1px solid #ffffff55;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:800;white-space:nowrap}}.scene{{position:relative;padding:8px 14px 2px;background:radial-gradient(ellipse at 50% 48%,#fff 0%,{pale} 65%,#e9f0f7 100%)}}svg{{display:block;width:100%;height:auto;max-height:320px}}.hero-label{{font:800 13px Inter,Arial;letter-spacing:2px;fill:{ink};opacity:.75}}.float{{transform-origin:410px 175px;animation:float 4.2s ease-in-out infinite}}.cells-purple{{fill:#7654b7;animation:pulse 2.5s ease-in-out infinite}}.cells-pink{{fill:#e67b9d;animation:pulse 2.8s ease-in-out infinite}}.diffuse{{stroke-dasharray:8 8;animation:flow 2.6s linear infinite}}.helix{{stroke-dasharray:15 8;animation:flow 3s linear infinite}}.zones{{animation:halo 2.6s ease-in-out infinite;transform-origin:410px 175px}}.roi{{animation:dash 4s linear infinite}}.pulse{{animation:pulse 1.8s ease-in-out infinite}}@keyframes float{{0%,100%{{transform:translateY(0)}}50%{{transform:translateY(-7px)}}}}@keyframes pulse{{0%,100%{{opacity:.65}}50%{{opacity:1}}}}@keyframes flow{{to{{stroke-dashoffset:-64}}}}@keyframes halo{{0%,100%{{transform:scale(.96);opacity:.55}}50%{{transform:scale(1.06);opacity:1}}}}@keyframes dash{{to{{stroke-dashoffset:-68}}}}.bench{{margin:0 14px 14px;padding:13px 14px 15px;border-radius:16px;background:linear-gradient(180deg,#ffffff,#f2f6fa);border:1px solid #d9e3ec;box-shadow:0 5px 16px #26435a12}}.bench-head{{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}}.bench-head b{{font-size:12px;color:{ink}}}.bench-head span{{font-size:10px;color:#738496}}.objects{{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}}.object{{position:relative;min-height:70px;border-radius:12px;background:#fff;border:1px solid #e0e8ef;padding:8px 6px;text-align:center;box-shadow:0 3px 8px #24445a0a;animation:appear .4s both;animation-delay:calc(var(--i)*35ms)}}.object.current{{border:2px solid {primary};background:linear-gradient(145deg,#fff,{pale});box-shadow:0 0 0 4px {primary}18,0 8px 18px #24445a18;transform:translateY(-2px)}}.object.past{{opacity:.58;background:#eef7f2;border-color:#cde7d9}}.object-icon{{font-size:22px;line-height:1.2;margin-bottom:5px;filter:drop-shadow(0 2px 2px #23394a20)}}.object-name{{font-size:9px;font-weight:800;line-height:1.2;color:#31495d}}.object-sub{{position:absolute;right:5px;top:4px;font-size:8px;color:#9aa9b6}}@keyframes appear{{from{{opacity:0;transform:translateY(7px)}}to{{opacity:1;transform:translateY(0)}}}}.bottom{{padding:0 18px 13px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#60758a;font-size:10px}}.legend{{display:flex;gap:12px;flex-wrap:wrap}}.dot{{display:inline-block;width:7px;height:7px;border-radius:50%;background:{primary};margin-right:4px}}@media(max-width:620px){{.objects{{grid-template-columns:repeat(3,minmax(0,1fr))}}.scene{{padding:5px}}.top{{padding:11px 13px}}.top strong{{font-size:13px}}.object{{min-height:65px}}}}
 
-/* polished MicroScope360 laboratory treatment */
-body{{background:transparent!important}}
-.shell{{border-radius:26px!important;border:1px solid #cbd9e7!important;box-shadow:0 18px 42px rgba(18,45,72,.16)!important;background:linear-gradient(145deg,#fafdff,#edf4fa 58%,#fff)!important}}
-.top{{padding:17px 21px!important;box-shadow:0 5px 16px rgba(12,35,58,.14)}}
-.scene{{padding:15px 18px 8px!important;background:radial-gradient(ellipse at 50% 38%,#fff 0%,#f4f8fc 55%,#e5edf5 100%)!important}}
-.scene:before{{content:"";position:absolute;left:7%;right:7%;top:15px;height:72px;border-radius:16px;background:linear-gradient(180deg,#ffffffb8,#dbe8f333);border:1px solid #ffffffaa}}
-.scene svg{{position:relative;filter:drop-shadow(0 11px 13px rgba(25,54,79,.15))}}
-.bench{{margin:0 18px 17px!important;padding:16px!important;border-radius:19px!important;background:linear-gradient(145deg,#fff,#edf3f8)!important;border:1px solid #d4e0e9!important;box-shadow:0 8px 20px rgba(26,57,82,.08)!important}}
-.object{{min-height:82px!important;border-radius:15px!important;border:1px solid #d6e2ec!important;box-shadow:0 5px 13px rgba(25,53,77,.07)!important;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease!important}}
-.object.current{{border:2px solid {primary}!important;background:linear-gradient(145deg,#fff,{pale})!important;box-shadow:0 0 0 4px {primary}20,0 9px 19px rgba(25,53,77,.12)!important}}
-.object-icon{{font-size:26px!important;margin-bottom:7px!important}}.object-name{{font-size:10px!important;letter-spacing:.01em}}
-.bottom{{padding:0 20px 16px!important;font-size:11px!important}}
-@media(max-width:620px){{.objects{{grid-template-columns:repeat(2,minmax(0,1fr))!important}}.object{{min-height:76px!important}}}}
-</style></head><body><div class="shell"><div class="top"><div><div class="eyebrow">MICROSCOPE360 · VIRTUAL PRACTICAL</div><strong>{safe_name}</strong></div><div class="count">CHECKPOINT {idx+1:02d} / {len(items):02d}</div></div><div class="scene"><svg viewBox="0 0 820 340" role="img" aria-label="Animated {safe_name} teaching scene"><defs><linearGradient id="bench" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="{pale}"/></linearGradient><filter id="shadow"><feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#28445b" flood-opacity=".13"/></filter></defs><ellipse cx="410" cy="292" rx="265" ry="18" fill="#55718a" opacity=".10"/><rect x="95" y="40" width="630" height="270" rx="30" fill="url(#bench)" stroke="#dce6ef" stroke-width="2" filter="url(#shadow)"/>{hero}</svg></div><div class="bench"><div class="bench-head"><b>AVAILABLE EQUIPMENT & MATERIALS</b><span>Current target highlighted</span></div><div class="objects">{''.join(stage_cards)}</div></div><div class="bottom"><div class="legend"><span><i class="dot"></i>Current checkpoint</span><span>✓ Previous stages</span></div><span>Animated teaching illustration · not a live laboratory</span></div></div></body></html>'''
+# Offline teaching profiles for the six organisms in the focused morphology pathway.
+# Genus-level entries are deliberately labelled as groups: species within a genus
+# can differ in virulence, disease and prevention. This is educational content,
+# not a clinical decision-support or species-confirmation system.
+MORPHOLOGY_STUDY_PROFILES = {
+ "Staphylococcus": {
+  "heading":"Staphylococcus (focus: S. aureus)", "taxon":"Bacteria · Bacillota (Firmicutes)", "genus":"Staphylococcus", "family":"Staphylococcaceae",
+  "morphology":"Gram-positive cocci, commonly in irregular grape-like clusters; may also occur singly, in pairs or short groups. Non-spore-forming; generally non-motile. Facultative anaerobes; catalase-positive genus-level laboratory clue.",
+  "characteristics":"S. aureus is commonly coagulase-positive and may produce golden colonies and beta-haemolysis, but these are not universal or sufficient alone. Many staphylococci colonise skin and anterior nares. S. aureus can produce adhesins, enzymes, toxins and biofilm; coagulase-negative species such as S. epidermidis are important device-associated organisms.",
+  "pathogenesis":["Colonisation of skin or mucosal surfaces, or entry through a break in the skin / device site.","Adherence to host tissues or implanted material using surface adhesins; biofilm may develop on devices.","Immune evasion and local tissue damage through factors such as protein A, capsule, enzymes and cytotoxins (factor repertoire varies by strain).","Invasion and spread can produce local suppuration or, in severe cases, bloodstream dissemination and metastatic infection."],
+  "diseases":"Skin and soft-tissue infections (folliculitis, boils, abscesses, impetigo, wound infection); pneumonia; bacteraemia / sepsis; endocarditis; osteomyelitis; septic arthritis; and toxin-mediated syndromes such as food poisoning, toxic shock syndrome and scalded-skin syndrome. These are especially associated with S. aureus; not all Staphylococcus species cause the same disease.",
+  "transmission":"Direct contact with colonised or infected skin, contaminated hands / equipment, wound drainage, and sometimes contaminated food (for toxin-mediated food poisoning). Asymptomatic carriage is common.",
+  "prevention":"Hand hygiene; wound covering and appropriate wound care; cleaning and sterilisation of reusable equipment; infection-control precautions for draining lesions; safe food handling; and device-care bundles. Antibiotic choice must follow susceptibility results and local guidance; antimicrobial resistance, including MRSA, is important.",
+  "diagnosis":"Gram stain is a clue only. Culture with validated identification and susceptibility testing is used as appropriate; coagulase / other biochemical tests or MALDI-TOF may assist. Do not distinguish S. aureus from other staphylococci by cluster morphology alone.",
+  "caution":"Your study label is genus-level. The clinical profile above emphasises S. aureus, but a Staphylococcus-like image cannot prove S. aureus or distinguish it from S. epidermidis and other staphylococci."
+ },
+ "Streptococcus": {
+  "heading":"Streptococcus (genus-level group)", "taxon":"Bacteria · Bacillota (Firmicutes)", "genus":"Streptococcus", "family":"Streptococcaceae",
+  "morphology":"Gram-positive cocci, classically in chains or pairs; chain length varies with species, growth and smear preparation. Non-spore-forming, generally non-motile, catalase-negative; many are facultative anaerobes or aerotolerant.",
+  "characteristics":"A diverse genus. Clinical classification may use haemolysis pattern, Lancefield group antigens (where applicable), and species-specific laboratory tests. Virulence factors differ substantially: examples include M protein and streptolysins in S. pyogenes, and capsule in several pathogenic species. Do not assume every Streptococcus species has the same disease profile.",
+  "pathogenesis":["Colonisation of a relevant mucosal surface or skin, depending on species.","Adherence to epithelial cells using surface adhesins and other binding proteins.","Evasion of host defences and local injury through species-specific factors such as capsule, M protein, enzymes or toxins.","Local infection may remain at the entry site or spread to deeper tissues / blood; immune-mediated sequelae can follow some infections."],
+  "diseases":"Species-dependent: S. pyogenes can cause pharyngitis, impetigo, cellulitis, erysipelas, scarlet fever, invasive soft-tissue disease and post-infectious rheumatic fever or glomerulonephritis. S. agalactiae can cause neonatal sepsis / meningitis and maternal infections. Other streptococci can cause dental caries, endocarditis or other infections. This genus-level label does not identify which disease profile applies.",
+  "transmission":"Varies by species: respiratory droplets / close contact, direct contact with skin lesions, maternal-to-newborn transmission during childbirth, or endogenous spread from oral / gastrointestinal flora.",
+  "prevention":"Respiratory hygiene and handwashing; avoid sharing items contaminated by respiratory secretions; prompt assessment and appropriate treatment of suspected infections; antenatal screening / intrapartum prevention for group B streptococcus according to local guidelines; dental hygiene for oral streptococci. Vaccines exist for selected species, not the genus as a whole.",
+  "diagnosis":"Culture and species / group identification are needed. Depending on the suspected species, tests may include antigen grouping, haemolysis, rapid antigen or molecular assays. Cocci in chains support a broad morphology description only.",
+  "caution":"This is a broad genus-level branch. The app must not equate generic Streptococcus with S. pyogenes or any single species. S. pneumoniae is a separate branch in your algorithm."
+ },
+ "Streptococcus pneumoniae": {
+  "heading":"Streptococcus pneumoniae (pneumococcus)", "taxon":"Bacteria · Bacillota (Firmicutes)", "genus":"Streptococcus", "family":"Streptococcaceae",
+  "morphology":"Gram-positive, lancet-shaped diplococci; may occur in short chains. Encapsulated strains often show a clear capsule halo with appropriate methods. Non-motile and non-spore-forming; alpha-haemolysis is typical on blood agar.",
+  "characteristics":"Polysaccharide capsule is a major virulence factor; numerous serotypes exist. Other factors include pneumolysin, autolysin and surface adhesins. It may colonise the nasopharynx asymptomatically, especially in children. Optochin susceptibility and bile solubility are classical laboratory clues, with modern confirmatory methods as appropriate.",
+  "pathogenesis":["Nasopharyngeal colonisation, often without symptoms.","Viral respiratory infection or impaired host defence may facilitate movement into the middle ear, sinuses or lower respiratory tract.","Capsule helps resist phagocytosis; pneumolysin and other factors contribute to inflammation and tissue injury.","Invasion into blood or across the blood–brain barrier can cause invasive disease such as bacteraemia or meningitis."],
+  "diseases":"Community-acquired pneumonia; otitis media; sinusitis; meningitis; bacteraemia and sepsis. Risk of invasive disease is higher in young children, older adults and people with certain underlying conditions or absent / impaired splenic function.",
+  "transmission":"Respiratory droplets and close contact with respiratory secretions; asymptomatic nasopharyngeal carriage contributes to spread.",
+  "prevention":"Pneumococcal vaccination according to age and risk-group schedules; hand hygiene and respiratory etiquette; reduce exposure to tobacco smoke; manage underlying risk factors. Vaccine products cover selected serotypes and do not prevent every pneumococcal infection.",
+  "diagnosis":"Appropriate specimen culture / molecular testing and validated identification. Lancet-shaped diplococci are suggestive, not confirmatory; distinguish from other Gram-positive cocci using laboratory methods.",
+  "caution":"The app keeps pneumococcus separate from generic Streptococcus as requested. A diplococcal image alone cannot confirm pneumococcus."
+ },
+ "Escherichia coli": {
+  "heading":"Escherichia coli (E. coli)", "taxon":"Bacteria · Pseudomonadota (Proteobacteria)", "genus":"Escherichia", "family":"Enterobacteriaceae",
+  "morphology":"Gram-negative short rods (bacilli), usually occurring singly; non-spore-forming. Most strains are motile by peritrichous flagella, though non-motile variants exist. Facultative anaerobe; typically oxidase-negative and lactose-fermenting, but these are laboratory characteristics rather than image features.",
+  "characteristics":"A normal member of the intestinal microbiota in humans and many animals, but some lineages carry virulence genes and cause disease. Pathotypes include diarrhoeagenic groups (for example ETEC, EPEC, EHEC/STEC, EIEC and EAEC) and extraintestinal pathogenic E. coli (ExPEC). Virulence traits vary by pathotype.",
+  "pathogenesis":["Exposure and ingestion of a pathogenic strain in contaminated food / water, or transfer of intestinal flora to an extraintestinal site.","Adherence to intestinal epithelium or urinary tract tissues using pathotype-specific adhesins / fimbriae.","Pathotype-specific mechanisms follow: enterotoxins alter intestinal secretion; Shiga toxin damages cells and vessels; attaching-and-effacing lesions disrupt epithelial function; invasive strains enter mucosal cells.","Disease results from secretory diarrhoea, inflammatory / bloody diarrhoea, urinary infection or bloodstream spread depending on strain and site."],
+  "diseases":"Urinary tract infection, pyelonephritis, bloodstream infection and neonatal meningitis (often ExPEC); diarrhoeal disease including traveller's diarrhoea, dysentery-like illness and haemorrhagic colitis depending on pathotype. Shiga-toxin-producing strains can cause haemolytic uraemic syndrome.",
+  "transmission":"Faecal–oral spread through contaminated food or water, undercooked food, unpasteurised products, contaminated produce, person-to-person spread, and cross-contamination. UTIs commonly arise from the person's own intestinal flora.",
+  "prevention":"Safe drinking water and sanitation; handwashing; cook foods thoroughly; prevent raw-to-ready-to-eat cross-contamination; wash produce; use pasteurised products; and follow food-safety advice. Avoid antibiotics / antimotility medicines for suspected STEC unless directed by a clinician because some interventions may increase complication risk.",
+  "diagnosis":"Stool, urine, blood or other specimen testing according to syndrome; culture, biochemical / mass-spectrometry identification and pathotype-specific toxin / molecular testing may be needed. Rod shape cannot distinguish pathogenic from harmless E. coli or from other Gram-negative rods.",
+  "caution":"The E. coli branch includes many strains with very different clinical behaviour. Microscopy cannot identify a pathotype or determine whether an isolate is harmless or pathogenic."
+ },
+ "Neisseria gonorrhoeae": {
+  "heading":"Neisseria gonorrhoeae (gonococcus)", "taxon":"Bacteria · Pseudomonadota (Proteobacteria)", "genus":"Neisseria", "family":"Neisseriaceae",
+  "morphology":"Gram-negative, kidney- or coffee-bean-shaped diplococci, often with adjacent flattened sides. In urethral exudate from symptomatic men they may be seen intracellularly in neutrophils; this appearance is not universally present in all specimens or populations. Non-motile and non-spore-forming; oxidase-positive.",
+  "characteristics":"Human-adapted pathogen that infects columnar epithelium of the urogenital tract, rectum, pharynx and conjunctiva. Pili and Opa proteins support attachment and variation; antigenic variation helps immune evasion. Increasing antimicrobial resistance is a major public-health concern.",
+  "pathogenesis":["Transmission during sexual contact or perinatally during delivery.","Pili and Opa proteins mediate attachment to mucosal epithelial cells; the organism can enter cells and cross / disrupt epithelial barriers.","Local inflammation recruits neutrophils; gonococci can survive aspects of host defence and vary surface antigens.","Infection may remain local, ascend in the reproductive tract, or disseminate to joints, skin and blood in a minority of cases."],
+  "diseases":"Urethritis and cervicitis; pelvic inflammatory disease, infertility and ectopic pregnancy; epididymitis; proctitis and pharyngitis; disseminated gonococcal infection (arthritis / tenosynovitis / skin lesions); and neonatal conjunctivitis. Infection can be asymptomatic, particularly at some anatomical sites.",
+  "transmission":"Sexual contact involving infected genital, rectal or pharyngeal mucosa; perinatal transmission during childbirth. Infection at one site does not rule out infection at another site.",
+  "prevention":"Consistent condom use reduces risk; regular testing based on exposure and local guidance; prompt treatment; testing and treatment of sexual partners; abstain from sexual contact until treatment guidance is met; and retesting when recommended because reinfection is common. There is no routinely used vaccine. Follow current local / national guidance because resistance patterns change.",
+  "diagnosis":"NAAT is widely used and should sample exposed anatomical sites. Culture is important when antimicrobial susceptibility testing is needed. Intracellular Gram-negative diplococci in a suitable symptomatic male urethral specimen can be strongly suggestive, but microscopy is not a reliable rule-out test and is not sufficient for all sites / populations.",
+  "caution":"A kidney-shaped diplococcus is a morphology clue, not a diagnosis of gonorrhoea. Never infer sexual history or infection status from an image. Confirm using validated testing."
+ },
+ "Candida albicans": {
+  "heading":"Candida albicans (fungus / yeast)", "taxon":"Fungi · Ascomycota", "genus":"Candida", "family":"Debaryomycetaceae",
+  "morphology":"Oval budding yeast cells; may form pseudohyphae and true hyphae depending on conditions. Gram staining may show purple-staining yeast, but it is not classified through the bacterial Gram-positive / Gram-negative decision branch. Germ-tube formation is a classical laboratory feature, not a stand-alone definitive identification.",
+  "characteristics":"Common human commensal of mucosal surfaces and gastrointestinal tract. It is polymorphic and can switch between yeast and filamentous forms. Adhesion, biofilm formation, phenotypic switching, secreted aspartyl proteases and candidalysin contribute to pathogenic potential. Colonisation does not automatically mean infection.",
+  "pathogenesis":["Colonisation of mucosal surfaces or skin, often as part of the normal microbiota.","Disruption of normal bacterial flora, altered mucosal barriers, moisture, device presence or impaired host immunity can favour overgrowth or invasion.","Adhesion and transition between yeast and hyphal forms support tissue interaction; biofilm can form on indwelling devices.","Local epithelial damage and host inflammatory responses produce mucocutaneous disease; in vulnerable patients organisms may enter blood and disseminate."],
+  "diseases":"Oropharyngeal thrush; vulvovaginal candidiasis; intertrigo and other cutaneous candidiasis; oesophagitis; and invasive candidiasis / candidemia, especially in hospitalised or immunocompromised patients and those with central venous catheters. Symptoms and risk depend on site and host.",
+  "transmission":"Most mucocutaneous disease reflects overgrowth of the person's own colonising Candida rather than acquisition from another person. Invasive infection often follows endogenous translocation or device-associated entry; healthcare transmission is possible but not the usual explanation for routine thrush.",
+  "prevention":"Good oral, skin and device care; keep skin folds dry; minimise unnecessary broad-spectrum antibiotics and invasive devices; manage diabetes and other predisposing factors; and use antifungals only when clinically indicated. There is no general vaccine. Avoid treating asymptomatic colonisation unless a specific clinical guideline indicates it.",
+  "diagnosis":"Microscopy / KOH preparation and culture or validated molecular methods according to site; species identification is important in invasive disease. Budding yeast and pseudohyphae support a Candida-like fungal description but do not alone prove C. albicans.",
+  "caution":"Candida is handled as a separate fungal pathway. Do not force it into bacterial Gram-positive / Gram-negative logic; morphology alone cannot establish species or distinguish colonisation from disease."
+ }
+}
 
 def render_morphology_study_profile(name):
     """Render a full offline microbiology teaching profile in the morphology page."""
@@ -755,199 +685,6 @@ MORPHOLOGY_REFERENCE_ATLAS = [
  {"organism":"Candida albicans","caption":"Budding yeast and pseudohyphae in Gram-stained culture — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Yeast_Cells,_Budding_Forms,_and_Pseudohyphae_in_Gram-Stained_Culture.jpg","source":"https://commons.wikimedia.org/wiki/File:Yeast_Cells,_Budding_Forms,_and_Pseudohyphae_in_Gram-Stained_Culture.jpg","licence":"CC BY-SA 4.0 — attribution/share-alike"},
  {"organism":"Candida albicans","caption":"Candida with pseudohyphae — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Candida_with_pseudohyphae.jpg","source":"https://commons.wikimedia.org/wiki/File:Candida_with_pseudohyphae.jpg","licence":"Wikimedia Commons — see individual file licence"},
 ]
-
-
-# Component-based practical workbenches. Every object remains visible and selectable;
-# the current checkpoint accepts only its mapped apparatus/action.
-WORKBENCH_CONFIG = {
- "Gram staining": {
-  "title":"Gram staining workstation", "subtitle":"Select the apparatus or reagent that performs the current laboratory action.",
-  "objects":[
-   ("slide","▱","Prepared slide","Glass slide with teaching smear"),
-   ("saline","◉","Saline","Conceptual suspension medium"),
-   ("loop","⌁","Inoculating loop","Transfer-tool model"),
-   ("rack","▥","Slide rack","Holds the slide during staining"),
-   ("burner","♨","Bunsen burner","Fixation concept only"),
-   ("crystal","🟣","Crystal violet","Primary stain"),
-   ("iodine","🟤","Gram's iodine","Mordant"),
-   ("decolorizer","💧","Decolorizer","Differential decolorization"),
-   ("safranin","🩷","Safranin","Counterstain"),
-   ("wash","🚿","Wash bottle","Rinse-water model"),
-   ("microscope","🔬","Microscope","Examine the stained specimen"),
-  ],
-  "targets":["slide","rack","burner","crystal","iodine","decolorizer","safranin","wash","microscope","microscope"],
-  "result_labels":["Smear slide selected","Slide positioned on staining rack","Fixation concept reviewed","Primary stain applied","Mordant stage completed","Differential stain stage completed","Counterstain applied","Rinse stage completed","Microscope view ready","Gram reaction interpreted"],
- },
- "PCR — DNA amplification": {
-  "title":"Molecular biology workstation","subtitle":"Choose the correct component or instrument for each conceptual PCR stage.",
-  "objects":[("sample","🧬","DNA template","Teaching sample"),("primers","🧩","Primers","Forward and reverse primer model"),("polymerase","⚙","DNA polymerase","Enzyme component"),("dntp","🟠","Nucleotide mix","Building-block model"),("tube","🧪","Reaction tube","Closed teaching tube"),("controls","🎛","Controls","Positive and negative controls"),("hood","▱","Clean workspace","Contamination-control concept"),("cycler","▦","Thermal cycler","Cycle-stage animation"),("gel","▥","Detection system","Teaching result display"),("report","▤","Run report","Quality and result record")],
-  "targets":["sample","primers","polymerase","dntp","tube","controls","hood","cycler","gel","report"],
-  "result_labels":["Template selected","Primer pair selected","Polymerase component selected","Nucleotide component selected","Reaction assembly represented","Controls selected","Clean workflow reviewed","Thermal cycling represented","Amplification signal displayed","Run report completed"]
- },
- "Ouchterlony — double immunodiffusion": {
-  "title":"Immunodiffusion workstation","subtitle":"Select the gel, wells and immunological components to build and interpret the diffusion pattern.",
-  "objects":[("gel","🟪","Agar gel plate","Gel surface"),("cutter","◌","Well former","Well-layout tool"),("antibody","🟣","Antibody","Central well component"),("antigen_a","🔵","Antigen A","Peripheral sample A"),("antigen_b","🟢","Antigen B","Peripheral sample B"),("pipette","💧","Pipette","Transfer model"),("diffusion","〰","Diffusion field","Molecular diffusion representation"),("precipitin","➰","Precipitin lines","Visible reaction arcs"),("pattern","⌕","Pattern guide","Identity / partial / non-identity"),("record","▤","Result sheet","Interpretation record")],
-  "targets":["gel","cutter","antibody","antigen_a","antigen_b","pipette","diffusion","precipitin","pattern","record"],
-  "result_labels":["Gel plate selected","Well layout prepared","Antibody well identified","Antigen A selected","Antigen B selected","Transfer concept represented","Diffusion fronts shown","Precipitin arcs revealed","Pattern interpretation selected","Result recorded"]
- },
- "Antimicrobial susceptibility — disk diffusion": {
-  "title":"Antimicrobial susceptibility workstation","subtitle":"Work with the teaching plate, antimicrobial discs, measurement guide and interpretation chart.",
-  "objects":[("plate","🟡","Agar plate","Teaching agar surface"),("lawn","🦠","Bacterial lawn","Pre-rendered teaching lawn"),("swab","〰","Swab model","Conceptual specimen-spreading tool"),("discs","⚪","Antimicrobial discs","Paper-disc set"),("forceps","⌁","Forceps","Disc-placement tool"),("incubator","▣","Incubator","Validated-stage concept"),("zones","◎","Inhibition zones","Visible clear halos"),("ruler","📏","Zone ruler","Measurement guide"),("chart","▤","Breakpoint chart","Use current validated criteria"),("report","▤","Result report","S/I/R interpretation")],
-  "targets":["plate","lawn","swab","discs","forceps","incubator","zones","ruler","chart","report"],
-  "result_labels":["Teaching plate selected","Lawn representation displayed","Specimen distribution represented","Disc set selected","Disc placement represented","Test stage reviewed","Inhibition halos revealed","Zone measurement opened","Interpretive chart selected","Result report completed"]
- },
- "Chicken-egg inoculation — conceptual model": {
-  "title":"Embryonated-egg teaching model","subtitle":"A non-operational model for identifying structures, controls and interpretation concepts.",
-  "objects":[("egg","🥚","Egg model","Cutaway teaching model"),("shell","◯","Shell and membranes","Anatomy layer"),("aircell","◌","Air cell","Anatomical landmark"),("embryo","🐣","Embryo model","Developmental structure"),("membrane","〰","Membrane model","Conceptual compartment"),("label","🏷","Sample identity","Traceability label"),("safety","🛡","Biosafety boundary","Supervised-work reminder"),("route","⌖","Route diagram","Conceptual route only"),("controls","🎛","Controls","Teaching control panel"),("report","▤","Observation record","Evidence and limitations")],
-  "targets":["egg","shell","aircell","embryo","membrane","label","safety","route","controls","report"],
-  "result_labels":["Model selected","Anatomical layers identified","Air-cell landmark identified","Embryo structure identified","Membrane compartment reviewed","Sample identity checked","Safety boundary acknowledged","Conceptual route reviewed","Controls examined","Learning record completed"]
- },
- "ELISA — enzyme-linked immunosorbent assay": {
-  "title":"ELISA workstation","subtitle":"Select the plate, assay components, wash system and signal reader in the correct conceptual order.",
-  "objects":[("plate","▦","Microplate","Multi-well plate"),("capture","🟦","Capture antibody","Immobilised binding component"),("block","🛡","Blocking solution","Non-specific binding control"),("sample","🧪","Test sample","Teaching sample"),("wash","🚿","Wash buffer","Wash-stage model"),("detection","🟣","Detection antibody","Detection component"),("enzyme","⚙","Enzyme label","Enzyme-conjugate model"),("substrate","🟠","Substrate","Colour-development model"),("reader","📟","Plate reader","Optical signal"),("controls","🎛","Assay controls","Positive / negative controls")],
-  "targets":["plate","capture","block","sample","wash","detection","enzyme","substrate","reader","controls"],
-  "result_labels":["Microplate selected","Capture component placed","Blocking stage represented","Sample stage represented","Wash stage completed","Detection component selected","Enzyme label represented","Colour signal developed","Optical reading displayed","Controls interpreted"]
- },
- "Microscope operation": {
-  "title":"Microscopy workstation","subtitle":"Operate the microscope through its visible controls and specimen components.",
-  "objects":[("microscope","🔬","Microscope","Main instrument"),("lenspaper","▤","Lens paper","Lens-care material"),("slide","▱","Prepared slide","Specimen slide"),("clips","⌑","Stage clips","Slide holder"),("objective","◉","Objective turret","Objective selection"),("light","💡","Illuminator","Light control"),("coarse","⚙","Coarse focus","Large focus adjustment"),("fine","⚙","Fine focus","Fine focus adjustment"),("stage","↔","Mechanical stage","Specimen positioning"),("notebook","▤","Observation notes","Record findings")],
-  "targets":["microscope","lenspaper","slide","clips","objective","light","coarse","fine","stage","notebook"],
-  "result_labels":["Instrument identified","Optics-care step reviewed","Slide placed","Slide secured","Objective selected","Illumination adjusted","Coarse focus adjusted","Fine focus refined","Specimen centred","Observation recorded"]
- },
- "Agar plate inoculation — conceptual model": {
-  "title":"Agar plate teaching workstation","subtitle":"A safe conceptual model of plate labelling, transfer tools, pattern recognition and review.",
-  "objects":[("label","🏷","Plate label","Sample identity"),("plate","🟡","Agar plate","Closed teaching plate"),("tool","⌁","Transfer-tool model","Non-operational tool illustration"),("pattern","〰","Pattern guide","Illustrated distribution patterns"),("colonies","🟠","Colony model","Pre-rendered teaching colonies"),("isolates","◉","Separated colonies","Isolation concept"),("controls","🎛","Controls","Teaching controls"),("safety","🛡","Safety reminder","Containment and supervision"),("waste","♻","Waste stream","Approved disposal concept"),("record","▤","Observation record","Result notes")],
-  "targets":["label","plate","tool","pattern","colonies","isolates","controls","safety","waste","record"],
-  "result_labels":["Plate label applied","Teaching plate selected","Tool model identified","Pattern selected","Colony illustration displayed","Isolation concept reviewed","Controls checked","Safety boundary confirmed","Disposal concept reviewed","Observation recorded"]
- },
- "Biofilm formation and Crystal Violet analysis": {
-  "title":"Biofilm research workstation","subtitle":"Use the model to define groups, inspect the sample, select an ROI and interpret image measurements.",
-  "objects":[("question","⌕","Study question","Research objective"),("labels","🏷","Sample labels","Group identity"),("control","⚪","Untreated control","Reference group"),("treatment","🧪","Treatment groups","Comparison groups"),("image","▧","Biofilm image","Image review"),("roi","▣","ROI tool","Region-of-interest selection"),("mask","◩","Stain mask","Segmentation overlay"),("measure","📏","Measurement panel","Coverage and intensity"),("compare","▥","Comparison chart","Group comparison"),("report","▤","Research report","Limitations and results")],
-  "targets":["question","labels","control","treatment","image","roi","mask","measure","compare","report"],
-  "result_labels":["Research question defined","Sample groups labelled","Untreated reference selected","Treatment groups selected","Image opened","ROI selected","Stain mask displayed","Image measurements calculated","Groups compared","Research report completed"]
- },
- "Complement Fixation Test (CFT)": {
-  "title":"Complement fixation workstation","subtitle":"Select the immunological components and interpret the indicator-cell outcome.",
-  "objects":[("serum","🩸","Test serum","Teaching sample"),("antigen","🧫","Antigen","Corresponding antigen"),("complement","✳","Complement","Complement component"),("complex","🔗","Immune complex","Antigen–antibody reaction"),("rbc","🔴","Indicator RBCs","Sensitised red-cell model"),("haemolysis","🫧","Haemolysis display","Indicator outcome"),("positive","🟢","Positive control","Control pattern"),("negative","🔵","Negative control","Control pattern"),("reader","🔎","Result reader","Interpretation aid"),("report","▤","Result record","Final interpretation")],
-  "targets":["serum","antigen","complement","complex","rbc","haemolysis","positive","negative","reader","report"],
-  "result_labels":["Test serum selected","Corresponding antigen selected","Complement role represented","Primary reaction shown","Indicator system selected","Indicator outcome displayed","Positive control reviewed","Negative control reviewed","Test interpreted","Result documented"]
- }
-}
-
-def _workbench_object_svg(lab_name, oid, idx):
-    # Original vector drawings for apparatus cards; deliberately no emoji.
-    kind_map = {
-        "slide":"slide", "smear":"slide", "image":"slide", "lenspaper":"slide",
-        "rack":"rack", "burner":"burner", "microscope":"microscope", "objective":"microscope",
-        "crystal":"bottle", "iodine":"bottle", "decolorizer":"bottle", "safranin":"bottle", "wash":"bottle", "saline":"bottle",
-        "sample":"tube", "serum":"tube", "antigen":"tube", "antigen_a":"tube", "antigen_b":"tube", "complement":"tube", "rbc":"tube", "haemolysis":"tube", "positive":"tube", "negative":"tube",
-        "plate":"plate", "agar":"plate", "gel":"plate", "colonies":"plate", "lawn":"plate", "discs":"disc", "zones":"disc",
-        "microplate":"wellplate", "capture":"wellplate", "block":"flask", "substrate":"flask", "detection":"flask", "antibody":"flask", "enzyme":"flask", "complex":"flask",
-        "egg":"egg", "model":"egg", "shell":"egg", "aircell":"egg", "embryo":"egg", "membrane":"egg",
-        "dna":"dna", "primers":"dna", "polymerase":"dna", "dntp":"dna", "cycles":"dna",
-        "pipette":"pipette", "tool":"pipette", "loop":"pipette", "swab":"pipette", "forceps":"pipette", "cutter":"pipette", "route":"pipette",
-        "controls":"chart", "chart":"chart", "report":"chart", "record":"chart", "pattern":"chart", "reader":"chart", "notebook":"chart", "question":"chart", "labels":"chart", "label":"chart", "identity":"chart", "measure":"chart", "compare":"chart", "roi":"chart", "mask":"chart", "interpret":"chart", "limitations":"chart", "observation":"chart", "purpose":"chart",
-        "safety":"shield", "hood":"shield", "workflow":"shield", "dispose":"shield", "waste":"shield", "incubator":"device", "cycler":"device", "stage":"device", "fine":"device", "coarse":"device", "light":"device", "clips":"device", "diffusion":"plate", "precipitin":"plate", "treatment":"tube", "control":"tube", "fix":"burner", "dry":"slide", "rinse":"bottle", "distribute":"pipette", "separation":"plate", "indicator":"tube", "reaction":"flask", "quality":"chart", "reader":"chart", "disposal":"shield"
-    }
-    shapes = {
-        "slide": '<rect x="12" y="27" width="76" height="34" rx="5" fill="#e6f6fb" stroke="#527c91" stroke-width="2.5"/><rect x="20" y="34" width="60" height="20" rx="3" fill="#fff" stroke="#aac5d2"/><g fill="#7653a8"><circle cx="34" cy="42" r="3"/><circle cx="45" cy="46" r="3"/><circle cx="56" cy="40" r="3"/></g>',
-        "rack": '<path d="M13 25 H87 V35 H13 Z M18 35 V68 M82 35 V68 M13 68 H87" fill="#dce8ef" stroke="#54778b" stroke-width="3"/><g fill="#cce8f2" stroke="#54778b" stroke-width="2"><path d="M28 32 V57 Q28 65 36 65 Q44 65 44 57 V32Z"/><path d="M56 32 V57 Q56 65 64 65 Q72 65 72 57 V32Z"/></g>',
-        "burner": '<path d="M50 12 C29 35 45 42 50 49 C62 36 69 27 50 12Z" fill="#ff9d43" stroke="#d45d2d" stroke-width="2"/><path d="M50 31 C42 43 49 48 53 49 C59 42 54 36 50 31Z" fill="#ffe38a"/><rect x="27" y="55" width="46" height="12" rx="4" fill="#aabac5" stroke="#587487" stroke-width="2"/>',
-        "microscope": '<path d="M37 13 H56 L65 35 L53 40Z" fill="#c5e0eb" stroke="#4c7186" stroke-width="3"/><path d="M57 37 Q82 46 70 62 Q62 71 43 63" fill="none" stroke="#4c7186" stroke-width="7" stroke-linecap="round"/><path d="M42 64 H80 M51 64 V71 M27 72 H84" stroke="#4c7186" stroke-width="4" stroke-linecap="round"/>',
-        "bottle": '<path d="M40 12 H60 V26 L70 36 V65 Q70 70 64 70 H36 Q30 70 30 65 V36 L40 26Z" fill="#e1f4fa" stroke="#527b91" stroke-width="2.5"/><path d="M33 48 H67 V65 H33Z" fill="#6e9fc4" opacity=".85"/><rect x="40" y="9" width="20" height="7" rx="2" fill="#8da4b2"/>',
-        "tube": '<path d="M36 13 H64 V55 Q64 69 50 69 Q36 69 36 55Z" fill="#e8f7fb" stroke="#527b91" stroke-width="2.5"/><path d="M39 41 H61 V55 Q61 65 50 65 Q39 65 39 55Z" fill="#72b9d2"/><path d="M33 13 H67" stroke="#527b91" stroke-width="4"/>',
-        "plate": '<ellipse cx="50" cy="44" rx="39" ry="28" fill="#f7e9cb" stroke="#a58b5d" stroke-width="3"/><ellipse cx="50" cy="40" rx="34" ry="22" fill="#fff4dc" stroke="#c7ae7e" stroke-width="2"/><g fill="#c99b5c"><circle cx="33" cy="35" r="2.5"/><circle cx="53" cy="45" r="2.5"/><circle cx="68" cy="34" r="2"/><circle cx="42" cy="51" r="2"/></g>',
-        "disc": '<circle cx="50" cy="43" r="25" fill="#fff" stroke="#9baab3" stroke-width="3"/><circle cx="50" cy="43" r="8" fill="#dce4e8" stroke="#81939e" stroke-width="2"/>',
-        "wellplate": '<rect x="12" y="20" width="76" height="50" rx="7" fill="#dcebf2" stroke="#557b90" stroke-width="3"/>'+''.join(f'<circle cx="{24+(i%6)*11}" cy="{31+(i//6)*13}" r="4" fill="#fff" stroke="#8aa7b6"/>' for i in range(18)),
-        "flask": '<path d="M42 12 H58 V32 L77 60 Q80 69 68 69 H32 Q20 69 23 60 L42 32Z" fill="#e3f5fa" stroke="#557b90" stroke-width="2.5"/><path d="M30 53 H70 L77 65 H23Z" fill="#77bdd3" opacity=".85"/>',
-        "egg": '<path d="M50 12 C29 12 18 39 24 56 C30 74 70 74 76 56 C82 39 70 12 50 12Z" fill="#fff5d9" stroke="#a58b5d" stroke-width="3"/><path d="M50 28 C39 28 34 41 38 52 C42 63 59 63 63 52 C67 41 61 28 50 28Z" fill="#efc665" stroke="#c99b43" stroke-width="2"/>',
-        "dna": '<path d="M27 12 C78 26 22 56 73 70 M73 12 C22 26 78 56 27 70" fill="none" stroke="#3d85ae" stroke-width="4"/>'+''.join(f'<path d="M{33+i*4} {18+i*7} L{67-i*4} {18+i*7}" stroke="#8b70b8" stroke-width="2.5"/>' for i in range(7)),
-        "pipette": '<path d="M24 18 L68 62" stroke="#4d8299" stroke-width="8" stroke-linecap="round"/><path d="M19 13 L29 23 M63 57 L73 67" stroke="#a9cbd8" stroke-width="12" stroke-linecap="round"/><path d="M69 64 L77 75" stroke="#4d8299" stroke-width="3"/>',
-        "chart": '<rect x="15" y="14" width="70" height="60" rx="5" fill="#fff" stroke="#718a9b" stroke-width="2"/><path d="M25 63 V49 H37 V40 H49 V29 H61 V22" fill="none" stroke="#238b83" stroke-width="4"/><path d="M24 66 H76" stroke="#9fb3bf" stroke-width="2"/>',
-        "shield": '<path d="M50 12 L76 22 V44 Q72 63 50 73 Q28 63 24 44 V22Z" fill="#dff4ed" stroke="#278a78" stroke-width="3"/><path d="M37 43 L46 52 L64 32" fill="none" stroke="#278a78" stroke-width="4"/>',
-        "device": '<rect x="18" y="18" width="64" height="52" rx="8" fill="#dceaf1" stroke="#5a7b8d" stroke-width="3"/><rect x="28" y="28" width="44" height="23" rx="4" fill="#fff" stroke="#9cb5c2"/><circle cx="50" cy="60" r="4" fill="#279b8e"/>'
-    }
-    kind = kind_map.get(oid, "device")
-    art = shapes[kind]
-    return f'<svg viewBox="0 0 100 86" role="img" aria-label="{html.escape(oid)} illustration" style="width:100%;height:76px;display:block"><ellipse cx="50" cy="78" rx="31" ry="4" fill="#829aaa" opacity=".18"/><g>{art}</g></svg>'
-
-
-def _workbench_live_scene(lab_name, idx):
-    # Stage-dependent SVG animation for each practical; all are educational models.
-    if lab_name == "Gram staining":
-        gp = "#7650aa" if idx >= 4 else "#c5cbd2"
-        gn = "#df7896" if idx >= 7 else ("#c5cbd2" if idx >= 6 else "#c5cbd2")
-        cocci = ''.join(f'<circle cx="{150+(i%7)*23}" cy="{102+(i//7)*24}" r="7" fill="{gp}"/>' for i in range(21))
-        rods = ''.join(f'<rect x="{365+(i%5)*29}" y="{91+(i//5)*28}" width="22" height="9" rx="4.5" fill="{gn}" transform="rotate({(i*13)%30-15} {376+(i%5)*29} {95+(i//5)*28})"/>' for i in range(15))
-        caption = ["Specimen slide selected", "Slide secured on staining rack", "Fixation concept represented", "Primary stain changes the smear", "Mordant stage represented", "Differential decolorization illustrated", "Counterstain stage", "Final stain colours visible", "Microscope examination", "Gram reaction interpreted"][idx]
-        return f'<svg viewBox="0 0 820 270" style="width:100%;height:auto;display:block"><rect x="15" y="12" width="790" height="246" rx="20" fill="#f5f9fc" stroke="#d5e2e9"/><text x="40" y="43" font-size="14" font-weight="800" fill="#31536a">STAINING SLIDE · GRAM REACTION</text><rect x="75" y="62" width="670" height="142" rx="18" fill="#dceef5" stroke="#7899aa" stroke-width="4"/><rect x="88" y="74" width="644" height="118" rx="12" fill="#fff"/>{cocci}{rods}<text x="230" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#68469b">Gram-positive cocci</text><text x="580" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#b34f70">Gram-negative rods</text><text x="410" y="250" text-anchor="middle" font-size="11" fill="#597487">{caption}</text></svg>'
-    if lab_name.startswith("PCR"):
-        n=max(1,min(8,idx+1)); strands=''.join(f'<path d="M{70+i*68} 103 C{95+i*68} 60 {125+i*68} 145 {150+i*68} 103 M{70+i*68} 103 C{95+i*68} 146 {125+i*68} 61 {150+i*68} 103" fill="none" stroke="{["#2787b5","#8b70b8"][i%2]}" stroke-width="4"/>' for i in range(n))
-        return f'<svg viewBox="0 0 820 230" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="205" rx="20" fill="#f3f9fd" stroke="#d5e2e9"/><text x="40" y="43" font-size="14" font-weight="800" fill="#31536a">DNA AMPLIFICATION · CONCEPTUAL CYCLE</text>{strands}<rect x="620" y="72" width="130" height="100" rx="12" fill="#dceaf2" stroke="#66869b" stroke-width="3"/><rect x="637" y="91" width="96" height="55" rx="7" fill="#fff"/><text x="685" y="124" text-anchor="middle" font-size="15" font-weight="800" fill="#2a627e">{n}× DNA</text><text x="410" y="200" text-anchor="middle" font-size="12" fill="#597487">DNA copies accumulate as the conceptual cycles progress.</text></svg>'
-    if lab_name.startswith("Ouchterlony"):
-        active=idx>=6
-        arcs='<path d="M410 83 Q410 110 410 122 M365 163 Q385 145 397 140 M455 163 Q435 145 423 140" fill="none" stroke="#d1a04b" stroke-width="5" stroke-dasharray="8 5"><animate attributeName="stroke-dashoffset" from="0" to="-26" dur="2s" repeatCount="indefinite"/></path>' if active else ''
-        return f'<svg viewBox="0 0 820 230" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="205" rx="20" fill="#f8f5fc" stroke="#ded4ed"/><text x="40" y="43" font-size="14" font-weight="800" fill="#4e3b70">DOUBLE IMMUNODIFFUSION · GEL PLATE</text><circle cx="410" cy="128" r="87" fill="#e7dff4" stroke="#9d87bc" stroke-width="3"/><circle cx="410" cy="128" r="12" fill="#7553a8"/><circle cx="410" cy="69" r="9" fill="#3b8cb8"/><circle cx="359" cy="158" r="9" fill="#3b8cb8"/><circle cx="461" cy="158" r="9" fill="#3b8cb8"/>{arcs}<text x="410" y="210" text-anchor="middle" font-size="12" fill="#6b5a83">{ 'Precipitin lines become visible for interpretation' if active else 'Wells and diffusion field are represented'}</text></svg>'
-    if "disk diffusion" in lab_name.lower():
-        halos=idx>=6
-        rings=''.join(f'<circle cx="{x}" cy="{y}" r="{25 if halos else 0}" fill="#fffdf8" stroke="#e5dfd2" stroke-width="2"/><circle cx="{x}" cy="{y}" r="7" fill="#fff" stroke="#8999a2" stroke-width="2"/>' for x,y in [(370,111),(450,116),(408,165)])
-        return f'<svg viewBox="0 0 820 230" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="205" rx="20" fill="#fbf8ef" stroke="#eadfc8"/><text x="40" y="43" font-size="14" font-weight="800" fill="#725a34">DISK DIFFUSION · AGAR PLATE</text><circle cx="410" cy="130" r="88" fill="#f1dcae" stroke="#b99a61" stroke-width="4"/><circle cx="410" cy="130" r="80" fill="#e7c98d" opacity=".45"/>{rings}<text x="410" y="215" text-anchor="middle" font-size="12" fill="#806a45">{'Inhibition zones are visible for measurement' if halos else 'Teaching lawn and disc positions'}</text></svg>'
-    if lab_name.startswith("ELISA"):
-        count=max(0,min(12,(idx-5)*2)); wells=''.join(f'<circle cx="{280+(i%6)*52}" cy="{92+(i//6)*50}" r="16" fill="{"#e3a03d" if i<count else "#edf3f6"}" stroke="#8da8b8" stroke-width="2"/>' for i in range(12))
-        return f'<svg viewBox="0 0 820 220" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="195" rx="20" fill="#f3f9fc" stroke="#d5e2e9"/><text x="40" y="43" font-size="14" font-weight="800" fill="#31536a">ELISA · MICROPLATE SIGNAL</text><rect x="245" y="57" width="330" height="118" rx="14" fill="#dceaf2" stroke="#7393a6" stroke-width="3"/>{wells}<text x="410" y="200" text-anchor="middle" font-size="11" fill="#597487">Well colour develops as the simulated assay progresses.</text></svg>'
-    if lab_name == "Microscope operation":
-        dots=''.join(f'<circle cx="{550+(i%5)*20}" cy="{100+(i//5)*23}" r="{4+(idx%4)}" fill="#7653a8" opacity=".82"/>' for i in range(15))
-        return f'<svg viewBox="0 0 820 230" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="205" rx="20" fill="#f2f9fc" stroke="#d5e2e9"/><text x="40" y="43" font-size="14" font-weight="800" fill="#31536a">MICROSCOPE · SPECIMEN VIEW</text><g transform="translate(100 48)"><path d="M115 18 H175 L203 80 L166 96Z" fill="#b8d5e2" stroke="#55798d" stroke-width="4"/><path d="M174 88 Q270 110 238 178 Q216 212 157 190" fill="none" stroke="#55798d" stroke-width="17" stroke-linecap="round"/><path d="M110 190 H275 M155 190 V205 M88 205 H295" stroke="#55798d" stroke-width="8" stroke-linecap="round"/></g><circle cx="590" cy="130" r="72" fill="#172c44" stroke="#7794a6" stroke-width="8"/><circle cx="590" cy="130" r="63" fill="#e2eff5"/>{dots}<text x="590" y="218" text-anchor="middle" font-size="12" fill="#597487">Focus adjustment {idx+1}/10</text></svg>'
-    if "Biofilm" in lab_name:
-        roi='<rect x="285" y="85" width="230" height="75" rx="8" fill="none" stroke="#f0b64d" stroke-width="4" stroke-dasharray="8 5"><animate attributeName="stroke-dashoffset" from="0" to="-52" dur="3s" repeatCount="indefinite"/></rect>' if idx>=5 else ''
-        return f'<svg viewBox="0 0 820 230" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="205" rx="20" fill="#f2faf7" stroke="#d2e8df"/><text x="40" y="43" font-size="14" font-weight="800" fill="#286453">BIOFILM · CRYSTAL VIOLET ANALYSIS</text><rect x="190" y="62" width="440" height="125" rx="17" fill="#d8e7ed" stroke="#6d8a99" stroke-width="3"/><rect x="205" y="75" width="410" height="99" rx="11" fill="#fff"/><path d="M210 145 Q270 78 330 128 T450 122 T610 112 V174 H210Z" fill="#7650a5" opacity=".68"/>{roi}<text x="410" y="208" text-anchor="middle" font-size="12" fill="#4c7668">{'ROI overlay and stain mask are available' if idx>=5 else 'Sample and comparison groups represented'}</text></svg>'
-    if "Complement" in lab_name:
-        lysed=idx>=6
-        cells=''.join(f'<circle cx="{330+(i%5)*38}" cy="{96+(i//5)*38}" r="11" fill="{ "#df7880" if lysed else "#bd4e60"}" stroke="#8e3543" stroke-width="2" opacity="{.4 if lysed else 1}"/>' for i in range(15))
-        return f'<svg viewBox="0 0 820 220" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="195" rx="20" fill="#fff5f5" stroke="#f0d4d8"/><text x="40" y="43" font-size="14" font-weight="800" fill="#7c3947">COMPLEMENT FIXATION · INDICATOR CELLS</text><rect x="240" y="58" width="340" height="120" rx="15" fill="#f3dfe2" stroke="#b66c79" stroke-width="3"/>{cells}<text x="410" y="200" text-anchor="middle" font-size="12" fill="#8b4c58">{'Indicator-cell outcome represented' if lysed else 'Indicator red-cell model'}</text></svg>'
-    if "Agar plate" in lab_name:
-        n=max(0,idx-2)*6; dots=''.join(f'<circle cx="{300+(i%8)*28}" cy="{82+(i//8)*22}" r="4" fill="#bd8740"/>' for i in range(n))
-        return f'<svg viewBox="0 0 820 220" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="195" rx="20" fill="#fff9ef" stroke="#eadfc8"/><text x="40" y="43" font-size="14" font-weight="800" fill="#725a34">AGAR PLATE · CONCEPTUAL DISTRIBUTION</text><ellipse cx="410" cy="127" rx="150" ry="67" fill="#f1dfb9" stroke="#b99a61" stroke-width="4"/><ellipse cx="410" cy="123" rx="140" ry="59" fill="#fff1cf"/>{dots}<text x="410" y="210" text-anchor="middle" font-size="12" fill="#806a45">Illustrative teaching pattern, not a culture prediction</text></svg>'
-    if "Chicken-egg" in lab_name:
-        return f'<svg viewBox="0 0 820 220" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="195" rx="20" fill="#fffaf0" stroke="#eadfc8"/><text x="40" y="43" font-size="14" font-weight="800" fill="#725a34">EMBRYONATED EGG · CONCEPTUAL ANATOMY</text><path d="M410 58 C310 58 285 177 410 187 C535 177 510 58 410 58Z" fill="#fff1ce" stroke="#b99a61" stroke-width="4"/><ellipse cx="410" cy="126" rx="48" ry="34" fill="#f0c76d" stroke="#bd9141" stroke-width="3"/><path d="M332 108 Q410 68 488 108" fill="none" stroke="#d0b67f" stroke-width="4"/><text x="410" y="207" text-anchor="middle" font-size="12" fill="#806a45">Anatomical teaching model only</text></svg>'
-    return f'<svg viewBox="0 0 820 220" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="195" rx="20" fill="#f4f8fb" stroke="#d5e2e9"/><text x="40" y="43" font-size="14" font-weight="800" fill="#31536a">MICROSCOPE360 · LIVE PRACTICAL WORKSPACE</text><rect x="250" y="65" width="320" height="105" rx="16" fill="#e1edf3" stroke="#7896a7" stroke-width="3"/><text x="410" y="125" text-anchor="middle" font-size="20" font-weight="800" fill="#31536a">SIMULATION ACTIVE</text></svg>'
-
-
-def render_practical_workbench(lab_name, idx, state_key):
-    # Draw a keyboard-accessible apparatus bench and stage-aware animated specimen.
-    cfg = WORKBENCH_CONFIG.get(lab_name)
-    if not cfg:
-        return None
-    target = cfg["targets"][idx]
-    result = cfg["result_labels"][idx]
-    st.markdown(f'''<div style="background:linear-gradient(115deg,#102b46,#164e63 58%,#0f766e);padding:20px 22px;border-radius:20px;color:white;margin:8px 0 14px;box-shadow:0 12px 28px rgba(15,45,65,.18)">
-      <div style="font-size:10px;letter-spacing:.18em;font-weight:900;color:#a5f3fc">MICROSCOPE360 · INTERACTIVE PRACTICAL</div>
-      <div style="font-size:25px;font-weight:900;margin-top:5px">{html.escape(cfg['title'])}</div>
-      <div style="font-size:13px;color:#dbeafe;margin-top:5px">{html.escape(cfg['subtitle'])}</div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:15px;flex-wrap:wrap"><span style="background:#fef3c7;color:#78350f;padding:6px 11px;border-radius:30px;font-size:11px;font-weight:900">CHECKPOINT {idx+1:02d}/10</span><span style="background:rgba(255,255,255,.13);padding:6px 11px;border-radius:30px;font-size:11px">Choose the correct apparatus item</span></div>
-    </div>''', unsafe_allow_html=True)
-    st.markdown(f'''<div style="background:#fff;border:1px solid #dbe5ed;border-radius:18px;padding:10px 12px 4px;margin-bottom:12px;box-shadow:0 8px 24px rgba(25,55,80,.06)">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 6px 8px"><b style="font-size:12px;color:#173b5b;letter-spacing:.08em">LIVE EXPERIMENT VIEW</b><span style="font-size:11px;color:#0f766e;font-weight:800">Stage {idx+1} · {html.escape(result)}</span></div>
-      {_workbench_live_scene(lab_name, idx)}
-    </div>''', unsafe_allow_html=True)
-    st.markdown('''<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 2px 8px"><b style="color:#183b56;font-size:13px">AVAILABLE EQUIPMENT & MATERIALS</b><span style="font-size:11px;color:#64748b">Mouse or keyboard selection</span></div>''', unsafe_allow_html=True)
-    clicked = None
-    cols = st.columns(4)
-    for n, (oid, symbol, label, desc) in enumerate(cfg["objects"]):
-        with cols[n % 4]:
-            is_target = oid == target
-            border = "#0f9f8f" if is_target else "#d5e0e9"
-            bg = "linear-gradient(145deg,#ffffff,#e9f7f5)" if is_target else "linear-gradient(145deg,#ffffff,#f3f7fb)"
-            st.markdown(f'''<div style="min-height:126px;background:{bg};border:1.8px solid {border};border-radius:15px 15px 8px 8px;padding:8px 10px 6px;text-align:center;box-shadow:0 4px 12px rgba(25,55,80,.06)">
-              {_workbench_object_svg(lab_name, oid, idx)}
-              <div style="font-size:12px;font-weight:900;color:#173b5b;margin-top:1px">{html.escape(label)}</div>
-              <div style="font-size:10px;color:#718096;min-height:24px;margin-top:3px">{html.escape(desc)}</div>
-              <div style="font-size:9px;color:{'#0f766e' if is_target else '#9aa9b6'};font-weight:900;margin-top:2px">{'CURRENT ACTION' if is_target else 'AVAILABLE'}</div>
-            </div>''', unsafe_allow_html=True)
-            if st.button(f"Select {label}", key=f"{state_key}_bench_{idx}_{oid}", use_container_width=True):
-                clicked = oid
-    st.caption("Keyboard controls: use Tab to focus an apparatus button, then press Enter or Space to select it. The same action works with a mouse click.")
-    return clicked
 
 def render_morphology_reference_atlas(organism_names=None):
     selected=[x for x in MORPHOLOGY_REFERENCE_ATLAS if organism_names is None or x["organism"] in organism_names]
@@ -2694,12 +2431,10 @@ elif page == "Data Management":
 # -------------------- AI MICROBIAL IDENTIFICATION --------------------
 # -------------------- VIRTUAL LABORATORY --------------------
 elif page == "Virtual Laboratory":
-    st.markdown("""<style> /* MICROSCOPE360 virtual-lab visual system */ .stApp {background:radial-gradient(circle at 8% 2%,rgba(56,189,248,.10),transparent 25%),radial-gradient(circle at 92% 12%,rgba(139,92,246,.09),transparent 24%);} div[data-testid="stForm"] {background:linear-gradient(135deg,#ffffff 0%,#f4f8ff 55%,#effaf7 100%);border:1px solid #d7e4ef;border-radius:22px;padding:20px;} div[data-testid="stVerticalBlockBorderWrapper"] {transition:box-shadow .22s ease,border-color .22s ease,transform .22s ease;border-radius:18px;} div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow:0 10px 28px rgba(23,51,58,.09);border-color:#b9d5e8;} div[data-testid="stProgressBar"]>div>div {background:linear-gradient(90deg,#0ea5e9,#6366f1,#14b8a6);transition:width .4s ease;} div[data-testid="stButton"]>button {border-radius:14px;border:1px solid #cbd9e7;background:linear-gradient(145deg,#fff,#f3f7fb);color:#17324d;font-weight:750;min-height:54px;box-shadow:0 3px 9px rgba(25,55,80,.06);transition:all .18s ease;} div[data-testid="stButton"]>button:hover {border-color:#3b82f6;background:linear-gradient(145deg,#eff6ff,#e0f2fe);color:#123b68;box-shadow:0 7px 18px rgba(37,99,235,.14);transform:translateY(-2px);} div[data-testid="stButton"]>button:focus:not(:active) {border-color:#2563eb;} div[data-testid="stMetric"] {background:linear-gradient(145deg,#fff,#f3f8fc);border:1px solid #dce7f0;padding:12px 15px;border-radius:16px;box-shadow:0 3px 12px rgba(24,54,80,.04);} h1,h2,h3 {letter-spacing:-.025em;} </style>""", unsafe_allow_html=True)
-    st.markdown("<div style='padding:8px 0 2px'><div style='font-size:11px;font-weight:900;letter-spacing:.18em;color:#0e7490'>MICROSCOPE360 · PRACTICAL LEARNING STUDIO</div><div style='font-size:34px;font-weight:900;letter-spacing:-1.3px;background:linear-gradient(90deg,#123b63,#2563eb,#0f9b8e);-webkit-background-clip:text;color:transparent'>Virtual Laboratory</div><div style='color:#64748b;font-size:15px'>Choose a practical. Explore the apparatus. Make the right laboratory decisions.</div></div>", unsafe_allow_html=True)
-    st.write("Each practical is a guided, ten-stage interactive challenge. Correct choices unlock the next animated scene; incorrect choices trigger feedback and keep the current stage open. Complete the challenge to unlock the full illustrated protocol and explanations.")
-    st.info("Teaching simulations only. Real laboratory work must follow your institution's approved SOPs, biosafety requirements and trained supervision.")
-    with st.expander("Design references used for this learning environment"):
-        st.markdown("""- [Michigan State University — Virtual Interactive Bacteriology Laboratory](https://learn.chm.msu.edu/vibl/): practical-specific tests, controls, unknown samples and interpretation. - [PraxiLabs — Microbiology Lab Simulations](https://praxilabs.com/en/blog/2025/02/19/microbiology-lab-simulations/): immersive 3D, hands-on practice and immediate feedback. - [Ontario Tech University — Virtual Microbiology Lab](https://virtuallab.tlc.ontariotechu.ca/): dedicated virtual microbiology learning environment.""")
+    st.markdown("""<style> div[data-testid="stForm"] {background:linear-gradient(135deg,#ffffff 0%,#f2f8f7 100%); border:1px solid #d8e7e4; border-radius:18px; padding:18px;} div[data-testid="stVerticalBlockBorderWrapper"] {transition:box-shadow .22s ease, transform .22s ease;} div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow:0 8px 24px rgba(23,51,58,.08);} div[data-testid="stProgressBar"] > div > div {transition:width .35s ease;} </style>""", unsafe_allow_html=True)
+    st.title("Virtual Laboratory")
+    st.write("An interactive practical-skills simulator. Complete each practical decision first. After the final step, unlock the complete illustrated protocol with detailed explanations, purpose and importance for every stage.")
+    st.info("Educational simulations only. Real laboratory work must follow your institution's approved SOPs, biosafety requirements and trained supervision.")
 
     lab_name = st.selectbox("Choose a practical simulation", list(LABS.keys()), key="virtual_lab_choice_v2")
     lab = LABS[lab_name]
@@ -2718,10 +2453,6 @@ elif page == "Virtual Laboratory":
         st.session_state[shuffle_key] = shuffled_choices
     st.markdown(f"## {lab_name}")
     st.write(lab["intro"])
-
-    st.markdown("### Your practical workspace")
-    st.caption("Every apparatus item is displayed on the workbench. Select the correct physical component for the current checkpoint; incorrect selections do not advance the practical.")
-    preview_idx = int(st.session_state.get(key+"_index", 0))
 
     if st.session_state.get(key + "_done"):
         records = st.session_state.get(key + "_records", {})
@@ -2763,8 +2494,8 @@ elif page == "Virtual Laboratory":
                     f"When reviewing the experiment, check that the decision is consistent with the stated objective and that its limitations are respected. {importance}"
                 )
                 selected = record.get("selected", "Not answered")
-                if record.get("correct"):
-                    st.success("Your apparatus selection: correct")
+                if selected == stage:
+                    st.success("Your decision: correct")
                 else:
                     st.error("Your decision: incorrect")
                     st.markdown(f"**Your choice:** {selected}")
@@ -2773,7 +2504,7 @@ elif page == "Virtual Laboratory":
         st.markdown("### Final learning summary")
         st.write(lab.get("summary", "Review the sequence, controls, interpretation and limitations before applying concepts in supervised laboratory teaching."))
         if st.button("Repeat this experiment", type="primary", key=key+"_repeat"):
-            for suffix in ("_done", "_index", "_records", "_shuffled_choices", "_mistakes", "_feedback"):
+            for suffix in ("_done", "_index", "_records", "_shuffled_choices"):
                 st.session_state.pop(key+suffix, None)
             st.rerun()
     else:
@@ -2787,27 +2518,20 @@ elif page == "Virtual Laboratory":
         c3.metric("Reference protocol", "Locked 🔒")
         stage, explanation, choices, purpose, importance = steps[idx]
         with st.container(border=True):
-            st.markdown(f"<div style='padding:4px 0 12px'><div style='font-size:11px;letter-spacing:.14em;font-weight:900;color:#0e7490'>PRACTICAL CHALLENGE · CHECKPOINT {idx+1:02d}</div><div style='font-size:25px;font-weight:900;color:#173b5b;line-height:1.2;margin-top:5px'>Make your laboratory decision</div><div style='color:#647b8f;font-size:13px;margin-top:5px'>Select the correct apparatus, reagent or action to change the experiment.</div></div>", unsafe_allow_html=True)
-            st.markdown("#### Your task")
+            st.markdown(f"### Decision {idx+1}: {lab_name}")
+            st.markdown(_lab_diagram(lab_name, "Decision checkpoint", idx+1, total), unsafe_allow_html=True)
+            st.markdown("#### Your practical task")
             st.write(lab.get("challenges", [])[idx] if lab.get("challenges") else "Choose the best next decision for this stage of the simulated workflow.")
-            st.markdown("<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px'><span style='background:#e0f2fe;color:#075985;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:850'>01 · SELECT</span><span style='background:#dcfce7;color:#166534;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:850'>02 · SEE THE RESULT</span><span style='background:#fef3c7;color:#92400e;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:850'>03 · TRY AGAIN IF WRONG</span></div>", unsafe_allow_html=True)
-            feedback_key = key + "_feedback"
-            if st.session_state.get(feedback_key):
-                st.error(st.session_state[feedback_key])
-            selected_object = render_practical_workbench(lab_name, idx, key)
-            if selected_object:
-                cfg = WORKBENCH_CONFIG.get(lab_name, {})
-                expected_object = cfg.get("targets", [None] * total)[idx]
-                selected_label = next((obj[2] for obj in cfg.get("objects", []) if obj[0] == selected_object), selected_object)
-                expected_label = next((obj[2] for obj in cfg.get("objects", []) if obj[0] == expected_object), expected_object)
-                if selected_object != expected_object:
-                    mistake_key = key + "_mistakes"
-                    st.session_state[mistake_key] = int(st.session_state.get(mistake_key, 0)) + 1
-                    st.session_state[feedback_key] = f"Not this component for the current checkpoint. You selected {selected_label}. Review the task and choose the component that performs this stage. Your progress has not changed."
-                    st.rerun()
+            st.caption("The correct sequence, explanation and final algorithm remain hidden until you complete every step.")
+            with st.form(key=key+f"_form_{idx}"):
+                display_choices = st.session_state[shuffle_key][str(idx)]
+                selected = st.radio("Choose the best next action", display_choices, index=None, key=key+f"_choice_{idx}")
+                submitted = st.form_submit_button("Submit and continue", type="primary", use_container_width=True)
+            if submitted:
+                if not selected:
+                    st.error("Please select an answer before continuing.")
                 else:
-                    st.session_state.pop(feedback_key, None)
-                    records[str(idx)] = {"selected": expected_label, "correct": True}
+                    records[str(idx)] = {"selected": selected, "correct": selected == stage}
                     st.session_state[key+"_records"] = records
                     if idx + 1 >= total:
                         st.session_state[key+"_done"] = True
