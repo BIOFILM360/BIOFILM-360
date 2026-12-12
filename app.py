@@ -1161,6 +1161,10 @@ elif page == "Crystal Violet Analysis":
             y1,y2=int(H*top/100),max(int(H*bottom/100),1)
             roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
+            # Show the selected crop immediately beneath the uploaded image and ROI controls.
+            st.markdown("**Selected ROI preview**")
+            st.image(original.crop((x1,y1,x2,y2)),caption="This is the exact region that will be analysed",use_container_width=True)
+
             # Fast two-tap calibration: tap the two ends of a scale bar on the image.
             st.subheader("2 · Image calibration")
             with st.expander("Calibrate this image for physical area measurements", expanded=False):
@@ -1255,8 +1259,7 @@ elif page == "Crystal Violet Analysis":
             pattern,pattern_basis=infer_biofilm_pattern(coverage,component_count,largest_fraction)
 
             st.subheader("4 · Automatic mask and visual quality check")
-            a,b,c=st.columns(3)
-            a.image(original.crop((x1,y1,x2,y2)),caption="Selected ROI",use_container_width=True)
+            b,c=st.columns(2)
             b.image(Image.fromarray(bw_mask,mode="L"),caption="Binary mask · black = detected stain",use_container_width=True)
             c.image(Image.fromarray(overlay),caption="Overlay · magenta = detected stain",use_container_width=True)
 
