@@ -963,9 +963,7 @@ page = st.sidebar.radio("Navigate", [
     "Home", "Research Sample Identification", "Image Upload", "Image Library",
     "Crystal Violet Analysis", "Microscopy & Morphology",
     "Organism Database", "Treatment Database", "Research Results",
-    "AI Laboratory", "AI Predictions", "AI Segmentation",
-    "Biofilm Transport Simulation", "AI Model Management",
-    "Data Management", "AI Microbial Identification",
+    "AI Laboratory", "Data Management",
     "Virtual Laboratory", "Assessment Lab", "MICRO-SCOPE AI Assistant",
     "About the Project"
 ])
@@ -1149,9 +1147,20 @@ elif page == "Crystal Violet Analysis":
             rgb=np.asarray(original)
             hsv=np.asarray(original.convert("HSV"))
             h,sat,val=hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
-            st.subheader("1 · Image and ROI selection")
+            st.subheader("1 · Image quality and ROI selection")
             st.image(original, caption=f"{f.name} · {W:,} × {H:,} px", use_container_width=True)
-            st.caption("Move the four ROI boundaries. The selected region is used for every measurement below.")
+            gray_full=np.asarray(original.convert("L"),dtype=np.uint8)
+            mean_brightness=float(gray_full.mean())
+            if W < 300 or H < 300:
+                st.warning("This image has relatively low pixel dimensions. Fine stained regions may not be resolved reliably.")
+            if mean_brightness < 35 or mean_brightness > 235:
+                st.warning("The image is unusually dark or bright. Check illumination and exposure before interpreting the measurements.")
+            if OPENCV_AVAILABLE:
+                sharpness=float(cv2.Laplacian(gray_full,cv2.CV_64F).var())
+                if sharpness < 20:
+                    st.warning("The image may be out of focus or blurred. Segmentation measurements may be unreliable.")
+                st.caption(f"Image quality checks · mean brightness: {mean_brightness:.1f}/255 · sharpness index: {sharpness:.1f} (screening indicators, not validated acceptance limits).")
+            st.caption("Move the four ROI boundaries to exclude the surrounding dish/background. The selected region is used for every measurement below.")
             xcol,ycol=st.columns(2)
             with xcol:
                 left,right=st.slider("Horizontal ROI boundaries (%)",0,100,(0,100),key="cv_roi_x_updated")
@@ -1164,15 +1173,27 @@ elif page == "Crystal Violet Analysis":
             y1,y2=int(H*top/100),max(int(H*bottom/100),1)
             roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
-            st.subheader("2 · Automatic Crystal Violet segmentation")
-            st.caption("The stain detector uses a fixed violet/purple colour range and automatic morphological cleanup. Only the ROI boundaries require manual slider adjustment.")
-            hue_low,hue_high,sat_min=150,245,32
-            raw_mask=(h>=hue_low)&(h<=hue_high)&(sat>=sat_min)&(val<252)&roi
+            st.subheader("2 · Adjustable Crystal Violet segmentation")
+            st.caption("Adjust the violet-stain thresholds and cleanup settings. The bright magenta overlay is retained to make detected regions easy to inspect against the original image.")
+            t1,t2,t3,t4=st.columns(4)
+            with t1: hue_low=st.slider("Hue lower bound",0,255,150,key="cv_hue_low")
+            with t2: hue_high=st.slider("Hue upper bound",0,255,245,key="cv_hue_high")
+            with t3: sat_min=st.slider("Minimum saturation",0,255,32,key="cv_sat_min")
+            with t4: val_max=st.slider("Maximum brightness",0,255,252,key="cv_val_max")
+            if hue_high < hue_low:
+                st.warning("Upper hue bound must be at least the lower hue bound.")
+                st.stop()
+            clean1,clean2=st.columns(2)
+            with clean1: open_iterations=st.slider("Noise removal",0,3,1,key="cv_open_iterations")
+            with clean2: close_iterations=st.slider("Small-gap closing",0,4,2,key="cv_close_iterations")
+            raw_mask=(h>=hue_low)&(h<=hue_high)&(sat>=sat_min)&(val<=val_max)&roi
             mask_arr=(raw_mask.astype(np.uint8)*255)
             if OPENCV_AVAILABLE:
                 kernel=np.ones((3,3),np.uint8)
-                mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_OPEN,kernel,iterations=1)
-                mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_CLOSE,kernel,iterations=2)
+                if open_iterations:
+                    mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_OPEN,kernel,iterations=int(open_iterations))
+                if close_iterations:
+                    mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_CLOSE,kernel,iterations=int(close_iterations))
             detected=mask_arr>0
             # Black = detected Crystal Violet signal; white = background/outside ROI.
             bw_mask=np.where(detected,0,255).astype(np.uint8)
@@ -1197,11 +1218,14 @@ elif page == "Crystal Violet Analysis":
             c.image(Image.fromarray(overlay),caption="Overlay · magenta = detected stain",use_container_width=True)
 
             st.subheader("4 · Core biofilm measurements")
-            m1,m2,m3,m4=st.columns(4)
+            relative_darkness=max(0.0,255.0-mean_gray) if gray.size else 0.0
+            m1,m2,m3,m4,m5=st.columns(5)
             m1.metric("Stained-area coverage",f"{coverage:.2f}%")
             m2.metric("Stained area",f"{stained_pixels:,} px")
             m3.metric("ROI area",f"{roi_pixels:,} px")
             m4.metric("Mean stained intensity",f"{mean_gray:.1f}/255")
+            m5.metric("Relative darkness index",f"{relative_darkness:.1f}/255")
+            st.caption("Relative darkness is an image-derived descriptive index only. It is not spectrophotometric absorbance, biomass concentration or a viability measurement.")
             st.markdown(f"**Detected biofilm-associated staining pattern: {pattern}**")
             st.write(pattern_basis)
             st.caption("Pattern labels are image-derived descriptive categories based on stained-area coverage and connected regions. They are not validated biofilm architecture or thickness classifications.")
@@ -1209,6 +1233,7 @@ elif page == "Crystal Violet Analysis":
                 ("Image width",W,"pixels"),("Image height",H,"pixels"),("ROI area",roi_pixels,"pixels"),
                 ("Detected stained area",stained_pixels,"pixels"),("Background area within ROI",max(0,roi_pixels-stained_pixels),"pixels"),
                 ("Stained-area coverage",round(coverage,3),"%"),("Mean stained grayscale intensity",round(mean_gray,3),"0–255"),
+                ("Relative darkness index",round(relative_darkness,3),"image-derived 0–255"),
                 ("Detected connected regions",component_count if component_count is not None else "OpenCV unavailable","count"),
                 ("Pattern category",pattern,"descriptive")],columns=["Measurement","Value","Unit"])
             st.dataframe(measurements,use_container_width=True,hide_index=True)
@@ -1245,10 +1270,12 @@ elif page == "Crystal Violet Analysis":
                 sample=rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?",(sid,))[0] if sid!="Not linked" else {}
                 digest=hashlib.sha256(raw).hexdigest()
                 execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_gray,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,250,mean_gray,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
+                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,val_max,mean_gray,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
                 st.success("Crystal Violet analysis saved to Research Results.")
-            st.download_button("Download measurements CSV",csv_download(measurements),"MICROSCOPE360_CV_measurements.csv","text/csv")
-            st.download_button("Download black-and-white mask",image_bytes(Image.fromarray(bw_mask,mode="L")),"MICROSCOPE360_CV_mask.png","image/png")
+            d1,d2,d3=st.columns(3)
+            d1.download_button("Download measurements CSV",csv_download(measurements),"MICROSCOPE360_CV_measurements.csv","text/csv")
+            d2.download_button("Download black-and-white mask",image_bytes(Image.fromarray(bw_mask,mode="L")),"MICROSCOPE360_CV_mask.png","image/png")
+            d3.download_button("Download magenta overlay",image_bytes(Image.fromarray(overlay)),"MICROSCOPE360_CV_magenta_overlay.png","image/png")
         except Exception as exc:
             st.error(f"Crystal Violet analysis failed: {type(exc).__name__}: {exc}")
 
@@ -1466,145 +1493,395 @@ elif page == "Research Results":
 # -------------------- AI LABORATORY --------------------
 elif page == "AI Laboratory":
     st.title("AI Laboratory")
-    st.write("Build labelled image datasets, train baseline image-classification models, evaluate them and save model versions.")
-    st.warning("This is a research prototype. Small or biased datasets can produce misleading scores. Keep images from the same biological replicate or field of view together when splitting data to avoid data leakage.")
-    task = st.selectbox("AI task", list(AI_TASKS.keys()))
-    st.caption(AI_TASKS[task])
-    st.subheader("1. Add labelled training images")
-    with st.form("ai_add_images_form"):
-        label = st.text_input("Correct label for these images", placeholder="e.g. cocci_clusters or early_mature_biofilm")
-        sample_id = st.selectbox("Link to research sample (optional)", sample_options())
-        files = st.file_uploader("Upload one or more images with this same label", type=["png","jpg","jpeg","tif","tiff"], accept_multiple_files=True, key="ai_dataset_upload")
-        submitted = st.form_submit_button("Save labelled images")
-    if submitted:
-        if not label.strip():
-            st.error("Enter the correct label before saving images.")
-        elif not files:
-            st.error("Upload at least one image.")
-        else:
-            saved = 0
-            for f in files:
-                try:
-                    im = Image.open(BytesIO(f.getvalue()))
-                    im.verify()
-                    execute("INSERT INTO ai_images(task,label,filename,image_blob,sample_id) VALUES(?,?,?,?,?)",
-                            (task, label.strip(), f.name, f.getvalue(), None if sample_id == "Not linked" else sample_id))
-                    saved += 1
-                except Exception:
-                    st.warning(f"Skipped unreadable image: {f.name}")
-            st.success(f"Saved {saved} labelled image(s).")
-    data = df_query("SELECT id,task,label,filename,sample_id,created_at FROM ai_images WHERE task=? ORDER BY id DESC", (task,))
-    st.subheader("2. Dataset overview")
-    if data.empty:
-        st.info("No labelled images saved for this task yet.")
-    else:
-        counts = data.groupby("label").size().rename("images").reset_index()
-        st.dataframe(counts, use_container_width=True, hide_index=True)
-        st.caption(f"Total labelled images for this task: {len(data)}")
-        with st.expander("View saved image records"):
-            st.dataframe(data, use_container_width=True, hide_index=True)
-        delete_id = st.number_input("Image record ID to delete (0 = none)", min_value=0, step=1, key="ai_delete_id")
-        if st.button("Delete selected image record", key="ai_delete_image"):
-            if delete_id:
-                execute("DELETE FROM ai_images WHERE id=? AND task=?", (int(delete_id), task))
-                st.success("Image record deleted. Refresh the page to update the list.")
-    st.subheader("3. Train and evaluate")
-    st.write("The baseline uses a Random Forest classifier with resized-pixel, colour-histogram and simple texture features. It is intended as a first benchmark, not a final diagnostic model.")
-    min_per_class = st.number_input("Minimum images required per label", min_value=2, max_value=20, value=4, step=1)
-    if st.button("Train / retrain model", type="primary", key="train_ai_model"):
-        records = rows("SELECT label,image_blob FROM ai_images WHERE task=? ORDER BY id", (task,))
-        label_counts = {}
-        for rec in records:
-            label_counts[rec["label"]] = label_counts.get(rec["label"], 0) + 1
-        eligible = {k:v for k,v in label_counts.items() if v >= int(min_per_class)}
-        if len(eligible) < 2:
-            st.error(f"Need at least 2 different labels, each with {int(min_per_class)} or more images. Current counts: {label_counts}")
-        else:
-            X, y = [], []
-            skipped = 0
-            for rec in records:
-                if rec["label"] not in eligible:
-                    continue
-                try:
-                    im = Image.open(BytesIO(rec["image_blob"]))
-                    X.append(ai_feature_vector(im))
-                    y.append(rec["label"])
-                except Exception:
-                    skipped += 1
-            if len(X) < 8:
-                st.error("Not enough readable images to train safely. Add more labelled images.")
+    st.write("A unified workspace for image learning, biofilm segmentation, microbial morphology, exploratory transport modelling and model evaluation.")
+    st.caption("All six capabilities are grouped here to keep the main navigation simple. Treatment Database and treatment-related research records remain separate and unchanged.")
+    tabs=st.tabs(["Dataset & Model Training", "Biofilm Segmentation", "Microbial Identification", "AI Predictions", "Transport Simulation", "Model Management"])
+    with tabs[0]:
+        st.title("AI Laboratory")
+        st.write("Build labelled image datasets, train baseline image-classification models, evaluate them and save model versions.")
+        st.warning("This is a research prototype. Small or biased datasets can produce misleading scores. Keep images from the same biological replicate or field of view together when splitting data to avoid data leakage.")
+        task = st.selectbox("AI task", list(AI_TASKS.keys()))
+        st.caption(AI_TASKS[task])
+        st.subheader("1. Add labelled training images")
+        with st.form("ai_add_images_form"):
+            label = st.text_input("Correct label for these images", placeholder="e.g. cocci_clusters or early_mature_biofilm")
+            sample_id = st.selectbox("Link to research sample (optional)", sample_options())
+            files = st.file_uploader("Upload one or more images with this same label", type=["png","jpg","jpeg","tif","tiff"], accept_multiple_files=True, key="ai_dataset_upload")
+            submitted = st.form_submit_button("Save labelled images")
+        if submitted:
+            if not label.strip():
+                st.error("Enter the correct label before saving images.")
+            elif not files:
+                st.error("Upload at least one image.")
             else:
-                X = np.asarray(X, dtype=np.float32)
-                y = np.asarray(y)
-                classes, class_counts = np.unique(y, return_counts=True)
-                if np.min(class_counts) < 3:
-                    st.error("Each class needs at least 3 readable images for a basic train/test split.")
+                saved = 0
+                for f in files:
+                    try:
+                        im = Image.open(BytesIO(f.getvalue()))
+                        im.verify()
+                        execute("INSERT INTO ai_images(task,label,filename,image_blob,sample_id) VALUES(?,?,?,?,?)",
+                                (task, label.strip(), f.name, f.getvalue(), None if sample_id == "Not linked" else sample_id))
+                        saved += 1
+                    except Exception:
+                        st.warning(f"Skipped unreadable image: {f.name}")
+                st.success(f"Saved {saved} labelled image(s).")
+        data = df_query("SELECT id,task,label,filename,sample_id,created_at FROM ai_images WHERE task=? ORDER BY id DESC", (task,))
+        st.subheader("2. Dataset overview")
+        if data.empty:
+            st.info("No labelled images saved for this task yet.")
+        else:
+            counts = data.groupby("label").size().rename("images").reset_index()
+            st.dataframe(counts, use_container_width=True, hide_index=True)
+            st.caption(f"Total labelled images for this task: {len(data)}")
+            with st.expander("View saved image records"):
+                st.dataframe(data, use_container_width=True, hide_index=True)
+            delete_id = st.number_input("Image record ID to delete (0 = none)", min_value=0, step=1, key="ai_delete_id")
+            if st.button("Delete selected image record", key="ai_delete_image"):
+                if delete_id:
+                    execute("DELETE FROM ai_images WHERE id=? AND task=?", (int(delete_id), task))
+                    st.success("Image record deleted. Refresh the page to update the list.")
+        st.subheader("3. Train and evaluate")
+        st.write("The baseline uses a Random Forest classifier with resized-pixel, colour-histogram and simple texture features. It is intended as a first benchmark, not a final diagnostic model.")
+        min_per_class = st.number_input("Minimum images required per label", min_value=2, max_value=20, value=4, step=1)
+        if st.button("Train / retrain model", type="primary", key="train_ai_model"):
+            records = rows("SELECT label,image_blob FROM ai_images WHERE task=? ORDER BY id", (task,))
+            label_counts = {}
+            for rec in records:
+                label_counts[rec["label"]] = label_counts.get(rec["label"], 0) + 1
+            eligible = {k:v for k,v in label_counts.items() if v >= int(min_per_class)}
+            if len(eligible) < 2:
+                st.error(f"Need at least 2 different labels, each with {int(min_per_class)} or more images. Current counts: {label_counts}")
+            else:
+                X, y = [], []
+                skipped = 0
+                for rec in records:
+                    if rec["label"] not in eligible:
+                        continue
+                    try:
+                        im = Image.open(BytesIO(rec["image_blob"]))
+                        X.append(ai_feature_vector(im))
+                        y.append(rec["label"])
+                    except Exception:
+                        skipped += 1
+                if len(X) < 8:
+                    st.error("Not enough readable images to train safely. Add more labelled images.")
                 else:
-                    test_n = max(len(classes), int(np.ceil(0.25 * len(y))))
-                    if test_n >= len(y):
-                        test_n = len(classes)
-                    X_train, X_test, y_train, y_test = train_test_split(
-                        X, y, test_size=test_n, random_state=42, stratify=y
-                    )
-                    model = RandomForestClassifier(n_estimators=250, random_state=42, class_weight="balanced", n_jobs=-1)
-                    model.fit(X_train, y_train)
-                    pred = model.predict(X_test)
-                    acc = float(accuracy_score(y_test, pred))
-                    report = classification_report(y_test, pred, output_dict=True, zero_division=0)
-                    cm = confusion_matrix(y_test, pred, labels=model.classes_)
-                    model_filename = f"{hashlib.sha256(task.encode()).hexdigest()[:10]}_model.joblib"
-                    model_buffer = BytesIO()
-                    joblib.dump(model, model_buffer)
-                    model_blob = model_buffer.getvalue()
-                    (MODEL_DIR / model_filename).write_bytes(model_blob)
-                    metrics = {"accuracy": acc, "n_train": int(len(y_train)), "n_test": int(len(y_test)),
-                               "labels": model.classes_.tolist(), "confusion_matrix": cm.tolist(),
-                               "classification_report": report, "skipped_images": skipped,
-                               "note": "Random image-level split; validate with independent biological replicates."}
-                    execute("INSERT OR REPLACE INTO ai_models(task,model_file,metrics_json,class_names,model_blob,trained_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)",
-                            (task, model_filename, json.dumps(metrics), json.dumps(model.classes_.tolist()), model_blob))
-                    st.success("Model trained and saved.")
-                    st.metric("Hold-out accuracy", f"{acc:.1%}")
-                    st.write(f"Training images: {len(y_train)} · Test images: {len(y_test)} · Labels: {', '.join(model.classes_)}")
-                    st.dataframe(pd.DataFrame(cm, index=model.classes_, columns=model.classes_), use_container_width=True)
-                    st.json(report)
-                    st.caption("A high score on this small random split does not prove generalisation. Test later on images from separate experiments, days, cultures and imaging sessions.")
-    model, meta = load_ai_model(task)
-    if meta:
-        st.subheader("Saved model status")
-        st.write(f"Last trained: {meta['trained_at']} · Model file: {meta['model_file']}")
-        if meta["metrics_json"]:
-            saved_metrics = json.loads(meta["metrics_json"])
-            st.write(f"Saved hold-out accuracy: {saved_metrics.get('accuracy', 0):.1%}")
+                    X = np.asarray(X, dtype=np.float32)
+                    y = np.asarray(y)
+                    classes, class_counts = np.unique(y, return_counts=True)
+                    if np.min(class_counts) < 3:
+                        st.error("Each class needs at least 3 readable images for a basic train/test split.")
+                    else:
+                        test_n = max(len(classes), int(np.ceil(0.25 * len(y))))
+                        if test_n >= len(y):
+                            test_n = len(classes)
+                        X_train, X_test, y_train, y_test = train_test_split(
+                            X, y, test_size=test_n, random_state=42, stratify=y
+                        )
+                        model = RandomForestClassifier(n_estimators=250, random_state=42, class_weight="balanced", n_jobs=-1)
+                        model.fit(X_train, y_train)
+                        pred = model.predict(X_test)
+                        acc = float(accuracy_score(y_test, pred))
+                        report = classification_report(y_test, pred, output_dict=True, zero_division=0)
+                        cm = confusion_matrix(y_test, pred, labels=model.classes_)
+                        model_filename = f"{hashlib.sha256(task.encode()).hexdigest()[:10]}_model.joblib"
+                        model_buffer = BytesIO()
+                        joblib.dump(model, model_buffer)
+                        model_blob = model_buffer.getvalue()
+                        (MODEL_DIR / model_filename).write_bytes(model_blob)
+                        metrics = {"accuracy": acc, "n_train": int(len(y_train)), "n_test": int(len(y_test)),
+                                   "labels": model.classes_.tolist(), "confusion_matrix": cm.tolist(),
+                                   "classification_report": report, "skipped_images": skipped,
+                                   "note": "Random image-level split; validate with independent biological replicates."}
+                        execute("INSERT OR REPLACE INTO ai_models(task,model_file,metrics_json,class_names,model_blob,trained_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)",
+                                (task, model_filename, json.dumps(metrics), json.dumps(model.classes_.tolist()), model_blob))
+                        st.success("Model trained and saved.")
+                        st.metric("Hold-out accuracy", f"{acc:.1%}")
+                        st.write(f"Training images: {len(y_train)} · Test images: {len(y_test)} · Labels: {', '.join(model.classes_)}")
+                        st.dataframe(pd.DataFrame(cm, index=model.classes_, columns=model.classes_), use_container_width=True)
+                        st.json(report)
+                        st.caption("A high score on this small random split does not prove generalisation. Test later on images from separate experiments, days, cultures and imaging sessions.")
+        model, meta = load_ai_model(task)
+        if meta:
+            st.subheader("Saved model status")
+            st.write(f"Last trained: {meta['trained_at']} · Model file: {meta['model_file']}")
+            if meta["metrics_json"]:
+                saved_metrics = json.loads(meta["metrics_json"])
+                st.write(f"Saved hold-out accuracy: {saved_metrics.get('accuracy', 0):.1%}")
 
-# -------------------- AI PREDICTIONS --------------------
-elif page == "AI Predictions":
-    st.title("AI Image Predictions")
-    st.write("Upload a new image and run a saved model. Predictions are hypotheses for research review, not confirmed identification.")
-    available = rows("SELECT task,model_file,trained_at FROM ai_models ORDER BY task")
-    trained_tasks = [r["task"] for r in available if r.get("model_blob") or (MODEL_DIR / r["model_file"]).exists()]
-    if not trained_tasks:
-        st.info("No trained AI model is available yet. First add labelled images and train a model in AI Laboratory.")
-    else:
-        task = st.selectbox("Choose trained model", trained_tasks)
-        up = st.file_uploader("Upload an image to analyse", type=["png","jpg","jpeg","tif","tiff"], key="ai_prediction_upload")
-        if up:
+
+    with tabs[1]:
+        st.title("AI Biofilm Segmentation")
+        st.write("Train a pixel-level model using paired original images and manually prepared binary masks, then apply the saved model to new images.")
+        st.warning("This is a research segmentation workflow. Annotated masks must be prepared and checked by a human. Segmentation quality must be validated against independent images before scientific use.")
+        st.subheader("1 · Add annotated image–mask pairs")
+        with st.form("seg_pair_form"):
+            pair_sample = st.selectbox("Link to sample (optional)", sample_options(), key="seg_sample")
+            original_file = st.file_uploader("Original microscopy / biofilm image", type=["png","jpg","jpeg","tif","tiff"], key="seg_original")
+            mask_file = st.file_uploader("Reference binary mask (white = biofilm, black = background)", type=["png","jpg","jpeg","tif","tiff"], key="seg_mask")
+            seg_notes = st.text_input("Annotation notes")
+            add_pair = st.form_submit_button("Save annotated pair")
+        if add_pair:
+            if not original_file or not mask_file:
+                st.error("Upload both the original image and its reference mask.")
+            else:
+                try:
+                    oi = Image.open(BytesIO(original_file.getvalue())).convert("RGB")
+                    mi = Image.open(BytesIO(mask_file.getvalue())).convert("L")
+                    if oi.size != mi.size:
+                        st.error("The original image and mask must have exactly the same dimensions.")
+                    else:
+                        execute("INSERT INTO ai_segmentation_pairs(filename,sample_id,image_blob,mask_blob,notes) VALUES(?,?,?,?,?)",
+                                (original_file.name, None if pair_sample=="Not linked" else pair_sample,
+                                 original_file.getvalue(), mask_file.getvalue(), seg_notes))
+                        st.success("Annotated image–mask pair saved.")
+                except Exception as ex:
+                    st.error(f"Could not read the image pair: {ex}")
+        pairs = rows("SELECT id,filename,sample_id,notes,created_at FROM ai_segmentation_pairs ORDER BY id DESC")
+        st.subheader("2 · Annotation dataset")
+        if pairs:
+            st.dataframe(pd.DataFrame(pairs), use_container_width=True, hide_index=True)
+            pair_id = st.selectbox("Pair record to remove (0 = keep all)", [0]+[int(x["id"]) for x in pairs])
+            if st.button("Delete selected annotation pair") and pair_id:
+                execute("DELETE FROM ai_segmentation_pairs WHERE id=?", (int(pair_id),))
+                st.success("Annotation pair deleted. Refresh to update the list.")
+        else:
+            st.info("No annotated pairs saved. Add at least three independent image–mask pairs before training a basic model.")
+        st.subheader("3 · Train pixel classifier")
+        st.caption("The baseline uses RGB, HSV and grayscale pixel features with a Random Forest. It is not a deep neural network and does not infer unseen biology reliably from a tiny dataset.")
+        max_side = st.select_slider("Maximum training image side (pixels)", options=[64,96,128,160,192], value=128)
+        if st.button("Train / retrain segmentation model", type="primary"):
+            if len(pairs) < 3:
+                st.error("At least three annotated pairs are required for a basic train/test split. More diverse independent images are strongly recommended.")
+            else:
+                try:
+                    from sklearn.ensemble import RandomForestClassifier as RFC
+                    from sklearn.metrics import accuracy_score, jaccard_score, f1_score
+                    rng = np.random.default_rng(42)
+                    train_X, train_y, test_X, test_y = [], [], [], []
+                    order = np.arange(len(pairs)); rng.shuffle(order)
+                    n_test = max(1, int(round(len(order)*0.25)))
+                    test_set = set(order[:n_test].tolist())
+                    for idx, pair in enumerate(pairs):
+                        rr = rows("SELECT image_blob,mask_blob FROM ai_segmentation_pairs WHERE id=?", (pair["id"],))[0]
+                        oi = Image.open(BytesIO(rr["image_blob"])).convert("RGB")
+                        ma = Image.open(BytesIO(rr["mask_blob"])).convert("L")
+                        scale = min(1.0, float(max_side)/max(oi.size))
+                        size = (max(1,int(oi.width*scale)), max(1,int(oi.height*scale)))
+                        oi = oi.resize(size, Image.Resampling.BILINEAR)
+                        ma = ma.resize(size, Image.Resampling.NEAREST)
+                        rgb_a = np.asarray(oi, dtype=np.float32)/255.0
+                        hsv_a = np.asarray(oi.convert("HSV"), dtype=np.float32)/255.0
+                        gray_a = np.asarray(oi.convert("L"), dtype=np.float32)[...,None]/255.0
+                        feats = np.concatenate([rgb_a,hsv_a,gray_a],axis=2).reshape(-1,7)
+                        labels = (np.asarray(ma).reshape(-1)>127).astype(np.uint8)
+                        pick = rng.choice(len(labels), size=min(5000,len(labels)), replace=False)
+                        feats, labels = feats[pick], labels[pick]
+                        if idx in test_set:
+                            test_X.append(feats); test_y.append(labels)
+                        else:
+                            train_X.append(feats); train_y.append(labels)
+                    if not train_X or not test_X:
+                        st.error("Could not form training and testing sets. Add more annotated pairs.")
+                    else:
+                        Xtr=np.concatenate(train_X); ytr=np.concatenate(train_y)
+                        Xte=np.concatenate(test_X); yte=np.concatenate(test_y)
+                        if len(np.unique(ytr))<2:
+                            st.error("Training masks must contain both foreground (white) and background (black) pixels.")
+                        else:
+                            seg_model=RFC(n_estimators=160, max_depth=18, class_weight="balanced_subsample", random_state=42, n_jobs=-1)
+                            seg_model.fit(Xtr,ytr)
+                            yp=seg_model.predict(Xte)
+                            metrics={"pixel_accuracy":float(accuracy_score(yte,yp)),
+                                     "foreground_iou":float(jaccard_score(yte,yp,zero_division=0)),
+                                     "foreground_f1":float(f1_score(yte,yp,zero_division=0)),
+                                     "train_pairs":len(train_X),"test_pairs":len(test_X),
+                                     "note":"Pixel metrics are affected by class imbalance and image sampling; validate on independent annotated experiments."}
+                            buf=BytesIO(); joblib.dump(seg_model,buf); blob=buf.getvalue()
+                            fname="biofilm_pixel_segmentation.joblib"
+                            execute("INSERT OR REPLACE INTO ai_models(task,model_file,metrics_json,class_names,model_blob,trained_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)",
+                                    ("AI Biofilm Segmentation",fname,json.dumps(metrics),json.dumps(["background","biofilm"]),blob))
+                            (MODEL_DIR/fname).write_bytes(blob)
+                            st.success("Segmentation model trained and saved.")
+                            st.json(metrics)
+                except Exception as ex:
+                    st.error(f"Segmentation training failed: {ex}")
+        st.subheader("4 · Apply saved segmentation model")
+        seg_model, seg_meta = load_ai_model("AI Biofilm Segmentation")
+        pred_file=st.file_uploader("Upload an image for AI segmentation", type=["png","jpg","jpeg","tif","tiff"], key="seg_prediction")
+        if pred_file:
             try:
-                im = Image.open(BytesIO(up.getvalue())).convert("RGB")
-                st.image(im, caption=up.name, use_container_width=True)
-                model, meta = load_ai_model(task)
-                if model is None:
-                    st.error("The model file is missing or could not be loaded. Retrain it in AI Laboratory.")
-                else:
-                    vector = ai_feature_vector(im).reshape(1, -1)
-                    probabilities = model.predict_proba(vector)[0]
-                    order = np.argsort(probabilities)[::-1]
-                    st.subheader("Model output")
-                    for idx in order:
-                        st.write(f"**{model.classes_[idx]}** — {probabilities[idx]:.1%}")
-                    st.caption("Confidence values are model scores, not calibrated clinical probabilities. Review the original image and confirm findings using validated laboratory methods.")
-            except Exception as e:
-                st.error(f"Could not analyse this image: {e}")
+                im=Image.open(BytesIO(pred_file.getvalue())).convert("RGB")
+                st.image(im, caption="Original image", use_container_width=True)
+                if seg_model is None:
+                    st.info("No trained segmentation model is available yet. Annotate pairs and train it above.")
+                elif st.button("Segment this image", type="primary"):
+                    scale=min(1.0,512/max(im.size))
+                    size=(max(1,int(im.width*scale)),max(1,int(im.height*scale)))
+                    small=im.resize(size,Image.Resampling.BILINEAR)
+                    ra=np.asarray(small,dtype=np.float32)/255.0
+                    ha=np.asarray(small.convert("HSV"),dtype=np.float32)/255.0
+                    ga=np.asarray(small.convert("L"),dtype=np.float32)[...,None]/255.0
+                    fx=np.concatenate([ra,ha,ga],axis=2).reshape(-1,7)
+                    pred=seg_model.predict(fx).reshape(size[1],size[0]).astype(np.uint8)
+                    mask=Image.fromarray(pred*255).resize(im.size,Image.Resampling.NEAREST)
+                    overlay=np.asarray(im).copy(); m=np.asarray(mask)>0
+                    overlay[m]=(0.65*overlay[m]+0.35*np.array([255,0,160])).astype(np.uint8)
+                    st.image(mask,caption="AI mask: white = predicted biofilm",use_container_width=True)
+                    st.image(overlay,caption="AI segmentation overlay",use_container_width=True)
+                    st.metric("Predicted biofilm pixel coverage",f"{100*m.mean():.2f}%")
+                    st.download_button("Download AI mask",image_bytes(mask),"BIOFILM360PZ_AI_mask.png","image/png")
+                    st.download_button("Download AI overlay",image_bytes(Image.fromarray(overlay)),"BIOFILM360PZ_AI_overlay.png","image/png")
+            except Exception as ex:
+                st.error(f"Could not process image: {ex}")
+
+
+    with tabs[2]:
+        st.title("AI-Assisted Microbial Identification Lab")
+        st.write("An educational image-screening workspace for stained smear morphology.")
+        st.warning("Morphology and Gram appearance alone cannot reliably establish genus or species identity. This module provides experimental candidate patterns only; confirm using validated laboratory methods.")
+        uploaded = st.file_uploader("Upload a stained smear / microscopy image", type=["png","jpg","jpeg","tif","tiff"], key="micro_id_upload")
+        if uploaded:
+            im = ImageOps.exif_transpose(Image.open(BytesIO(uploaded.getvalue()))).convert("RGB")
+            st.image(im, caption=uploaded.name, use_container_width=True)
+            st.subheader("Describe the visible microscopy context")
+            c1,c2 = st.columns(2)
+            with c1:
+                stain = st.selectbox("Stain / method", ["Gram stain","Ziehl–Neelsen / acid-fast","Methylene blue","Lactophenol cotton blue","Other / unknown"])
+                reaction = st.selectbox("Observed staining appearance", ["Gram-positive / purple","Gram-negative / pink","Acid-fast positive appearance","Not assessed / uncertain"])
+            with c2:
+                shape = st.selectbox("Dominant visible form", ["Cocci","Bacilli","Coccobacilli","Curved / spiral","Budding yeast","Pseudohyphae / hyphae","Mixed / unclear"])
+                arrangement = st.selectbox("Arrangement", ["Clusters","Chains","Pairs","Single","Palisades","Mixed / unclear"])
+            st.subheader("Morphology-based educational differential")
+            candidates = []
+            if shape == "Cocci" and arrangement == "Clusters" and reaction == "Gram-positive / purple":
+                candidates = ["Staphylococcus-like morphology"]
+            elif shape == "Cocci" and arrangement == "Chains" and reaction == "Gram-positive / purple":
+                candidates = ["Streptococcus-like morphology", "Enterococcus-like morphology"]
+            elif shape == "Cocci" and arrangement == "Pairs":
+                candidates = ["Diplococcal morphology (multiple possible genera)"]
+            elif shape in ["Bacilli","Coccobacilli"] and reaction == "Gram-negative / pink":
+                candidates = ["Gram-negative bacillary morphology (multiple possible genera)"]
+            elif shape == "Bacilli" and reaction == "Gram-positive / purple":
+                candidates = ["Gram-positive bacillary morphology (multiple possible genera)"]
+            elif shape in ["Budding yeast","Pseudohyphae / hyphae"]:
+                candidates = ["Yeast / fungal morphology; consider Candida and other fungi"]
+            elif shape == "Curved / spiral":
+                candidates = ["Curved or spiral morphology; several unrelated genera are possible"]
+            else:
+                candidates = ["Insufficient morphological information for a useful candidate"]
+            for item in candidates:
+                st.markdown(f"- **{item}**")
+            st.subheader("Optional trained-model image screening")
+            trained_micro_model, trained_micro_meta = load_ai_model("Organism image classification")
+            if trained_micro_model is not None:
+                try:
+                    scores=trained_micro_model.predict_proba(ai_feature_vector(im).reshape(1,-1))[0]
+                    order=np.argsort(scores)[::-1]
+                    score_rows=[{"Model label":str(trained_micro_model.classes_[i]),"Model score":f"{scores[i]:.1%}"} for i in order[:5]]
+                    st.dataframe(pd.DataFrame(score_rows),use_container_width=True,hide_index=True)
+                    st.caption("These are uncalibrated model scores from the saved image classifier. They are not diagnostic probabilities and may be unreliable outside its training distribution.")
+                except Exception as model_error:
+                    st.warning(f"The saved image model could not analyse this image: {model_error}")
+            else:
+                st.info("No trained organism-image classifier is registered yet. You can build one in the Dataset & Model Training workspace; the transparent morphology differential above remains available.")
+            st.info("This is an educational screening aid, not a diagnosis. Morphology, Gram appearance and model scores cannot independently establish genus or species identity. Image quality, stain quality, magnification, specimen source and confirmatory tests matter.")
+
+
+    with tabs[3]:
+        st.title("AI Image Predictions")
+        st.write("Upload a new image and run a saved model. Predictions are hypotheses for research review, not confirmed identification.")
+        available = rows("SELECT task,model_file,trained_at,model_blob FROM ai_models ORDER BY task")
+        trained_tasks = [r["task"] for r in available if r.get("model_blob") or (MODEL_DIR / r["model_file"]).exists()]
+        if not trained_tasks:
+            st.info("No trained AI model is available yet. First add labelled images and train a model in AI Laboratory.")
+        else:
+            task = st.selectbox("Choose trained model", trained_tasks)
+            up = st.file_uploader("Upload an image to analyse", type=["png","jpg","jpeg","tif","tiff"], key="ai_prediction_upload")
+            if up:
+                try:
+                    im = Image.open(BytesIO(up.getvalue())).convert("RGB")
+                    st.image(im, caption=up.name, use_container_width=True)
+                    model, meta = load_ai_model(task)
+                    if model is None:
+                        st.error("The model file is missing or could not be loaded. Retrain it in AI Laboratory.")
+                    else:
+                        vector = ai_feature_vector(im).reshape(1, -1)
+                        probabilities = model.predict_proba(vector)[0]
+                        order = np.argsort(probabilities)[::-1]
+                        st.subheader("Model output")
+                        for idx in order:
+                            st.write(f"**{model.classes_[idx]}** — {probabilities[idx]:.1%}")
+                        st.caption("Confidence values are model scores, not calibrated clinical probabilities. Review the original image and confirm findings using validated laboratory methods.")
+                except Exception as e:
+                    st.error(f"Could not analyse this image: {e}")
+
+
+    with tabs[4]:
+        st.title("Biofilm Transport & Stagnation Simulation")
+        st.write("Explore a simplified two-dimensional advection–diffusion model for transport around a biofilm-like porous region.")
+        st.warning("This is an educational numerical model, not a validated fluid-dynamics solver. It does not represent a particular organism, antibiotic, probiotic, vessel geometry or measured experimental condition unless you calibrate and validate it.")
+        c1,c2,c3=st.columns(3)
+        with c1: velocity=st.slider("Flow velocity (relative units)",0.0,1.0,0.25,0.05)
+        with c2: diffusivity=st.slider("Diffusion coefficient (relative units)",0.01,0.25,0.08,0.01)
+        with c3: permeability=st.slider("Biofilm-region permeability",0.02,1.0,0.18,0.02)
+        steps=st.slider("Simulation steps",20,300,120,20)
+        sim_name=st.text_input("Simulation label", "Exploratory run")
+        if st.button("Run transport simulation",type="primary"):
+            n=80; dx=1.0; dt=min(0.12,0.18/(4*diffusivity+velocity+1e-9))
+            yy,xx=np.mgrid[0:n,0:n]
+            barrier=(xx>28)&(xx<55)&(yy>18)&(yy<63)
+            local_D=np.where(barrier,diffusivity*permeability,diffusivity)
+            conc=np.zeros((n,n),dtype=np.float64)
+            for _ in range(int(steps)):
+                left=np.roll(conc,1,axis=1); right=np.roll(conc,-1,axis=1)
+                up=np.roll(conc,1,axis=0); down=np.roll(conc,-1,axis=0)
+                lap=left+right+up+down-4*conc
+                grad_x=(conc-np.roll(conc,1,axis=1))
+                conc=conc+dt*(local_D*lap-velocity*grad_x)
+                conc[:,0]=1.0; conc[:,-1]=conc[:,-2]; conc[0,:]=conc[1,:]; conc[-1,:]=conc[-2,:]
+                conc=np.clip(conc,0,1)
+            st.session_state["biofilm_sim_result"]=(conc,barrier)
+            execute("INSERT INTO simulation_runs(name,velocity,diffusivity,permeability,steps,notes) VALUES(?,?,?,?,?,?)",
+                    (sim_name,velocity,diffusivity,permeability,int(steps),"Dimensionless exploratory advection-diffusion model"))
+        if "biofilm_sim_result" in st.session_state:
+            conc,barrier=st.session_state["biofilm_sim_result"]
+            import matplotlib.pyplot as plt
+            fig,ax=plt.subplots(figsize=(9,4.8))
+            im=ax.imshow(conc,origin="lower",cmap="viridis",vmin=0,vmax=1)
+            ax.contour(barrier.astype(float),levels=[0.5],colors="white",linewidths=1.2)
+            ax.set_title("Simulated relative concentration field")
+            ax.set_xlabel("Downstream direction (grid units)"); ax.set_ylabel("Cross-flow direction (grid units)")
+            fig.colorbar(im,ax=ax,label="Relative concentration")
+            st.pyplot(fig); plt.close(fig)
+            st.metric("Mean concentration in biofilm region",f"{conc[barrier].mean():.3f}")
+            st.metric("Mean concentration outside region",f"{conc[~barrier].mean():.3f}")
+            st.download_button("Download concentration field CSV",pd.DataFrame(conc).to_csv(index=False).encode("utf-8-sig"),"BIOFILM360PZ_transport_field.csv","text/csv")
+        simhist=df_query("SELECT id AS ID,name AS Name,velocity AS Velocity,diffusivity AS Diffusivity,permeability AS Permeability,steps AS Steps,created_at AS 'Created at' FROM simulation_runs ORDER BY id DESC")
+        if not simhist.empty:
+            st.subheader("Saved simulation runs"); st.dataframe(simhist,use_container_width=True,hide_index=True)
+
+
+    with tabs[5]:
+        st.title("AI Model Management & Evaluation")
+        st.write("Review trained models, evaluation metrics, labels and downloadable model files.")
+        models=rows("SELECT task,model_file,metrics_json,class_names,trained_at FROM ai_models ORDER BY task")
+        if not models:
+            st.info("No trained models saved yet. Use the Dataset & Model Training and Biofilm Segmentation workspaces inside AI Laboratory to create models.")
+        else:
+            for rec in models:
+                with st.expander(f"{rec['task']} · trained {rec['trained_at']}", expanded=True):
+                    st.write({"Model file":rec["model_file"],"Classes":rec["class_names"]})
+                    if rec["metrics_json"]:
+                        try: st.json(json.loads(rec["metrics_json"]))
+                        except Exception: st.code(rec["metrics_json"])
+                    model_blob=rows("SELECT model_blob FROM ai_models WHERE task=?",(rec["task"],))[0]["model_blob"]
+                    if model_blob:
+                        st.download_button("Download model file",model_blob,rec["model_file"],"application/octet-stream",key=f"download_model_{hashlib.sha256(rec['task'].encode()).hexdigest()[:8]}")
+                    if st.button("Delete this saved model",key=f"delete_model_{hashlib.sha256(rec['task'].encode()).hexdigest()[:8]}"):
+                        execute("DELETE FROM ai_models WHERE task=?",(rec["task"],))
+                        st.success("Model removed from the registry. Refresh to update the list.")
+
 
 # -------------------- IMAGE LIBRARY --------------------
 elif page == "Image Library":
@@ -1628,197 +1905,8 @@ elif page == "Image Library":
     st.caption("Microscopy images attached to microscopy records are retained in those records and are included in the database backup.")
 
 # -------------------- AI SEGMENTATION --------------------
-elif page == "AI Segmentation":
-    st.title("AI Biofilm Segmentation")
-    st.write("Train a pixel-level model using paired original images and manually prepared binary masks, then apply the saved model to new images.")
-    st.warning("This is a research segmentation workflow. Annotated masks must be prepared and checked by a human. Segmentation quality must be validated against independent images before scientific use.")
-    st.subheader("1 · Add annotated image–mask pairs")
-    with st.form("seg_pair_form"):
-        pair_sample = st.selectbox("Link to sample (optional)", sample_options(), key="seg_sample")
-        original_file = st.file_uploader("Original microscopy / biofilm image", type=["png","jpg","jpeg","tif","tiff"], key="seg_original")
-        mask_file = st.file_uploader("Reference binary mask (white = biofilm, black = background)", type=["png","jpg","jpeg","tif","tiff"], key="seg_mask")
-        seg_notes = st.text_input("Annotation notes")
-        add_pair = st.form_submit_button("Save annotated pair")
-    if add_pair:
-        if not original_file or not mask_file:
-            st.error("Upload both the original image and its reference mask.")
-        else:
-            try:
-                oi = Image.open(BytesIO(original_file.getvalue())).convert("RGB")
-                mi = Image.open(BytesIO(mask_file.getvalue())).convert("L")
-                if oi.size != mi.size:
-                    st.error("The original image and mask must have exactly the same dimensions.")
-                else:
-                    execute("INSERT INTO ai_segmentation_pairs(filename,sample_id,image_blob,mask_blob,notes) VALUES(?,?,?,?,?)",
-                            (original_file.name, None if pair_sample=="Not linked" else pair_sample,
-                             original_file.getvalue(), mask_file.getvalue(), seg_notes))
-                    st.success("Annotated image–mask pair saved.")
-            except Exception as ex:
-                st.error(f"Could not read the image pair: {ex}")
-    pairs = rows("SELECT id,filename,sample_id,notes,created_at FROM ai_segmentation_pairs ORDER BY id DESC")
-    st.subheader("2 · Annotation dataset")
-    if pairs:
-        st.dataframe(pd.DataFrame(pairs), use_container_width=True, hide_index=True)
-        pair_id = st.selectbox("Pair record to remove (0 = keep all)", [0]+[int(x["id"]) for x in pairs])
-        if st.button("Delete selected annotation pair") and pair_id:
-            execute("DELETE FROM ai_segmentation_pairs WHERE id=?", (int(pair_id),))
-            st.success("Annotation pair deleted. Refresh to update the list.")
-    else:
-        st.info("No annotated pairs saved. Add at least three independent image–mask pairs before training a basic model.")
-    st.subheader("3 · Train pixel classifier")
-    st.caption("The baseline uses RGB, HSV and grayscale pixel features with a Random Forest. It is not a deep neural network and does not infer unseen biology reliably from a tiny dataset.")
-    max_side = st.select_slider("Maximum training image side (pixels)", options=[64,96,128,160,192], value=128)
-    if st.button("Train / retrain segmentation model", type="primary"):
-        if len(pairs) < 3:
-            st.error("At least three annotated pairs are required for a basic train/test split. More diverse independent images are strongly recommended.")
-        else:
-            try:
-                from sklearn.ensemble import RandomForestClassifier as RFC
-                from sklearn.metrics import accuracy_score, jaccard_score, f1_score
-                rng = np.random.default_rng(42)
-                train_X, train_y, test_X, test_y = [], [], [], []
-                order = np.arange(len(pairs)); rng.shuffle(order)
-                n_test = max(1, int(round(len(order)*0.25)))
-                test_set = set(order[:n_test].tolist())
-                for idx, pair in enumerate(pairs):
-                    rr = rows("SELECT image_blob,mask_blob FROM ai_segmentation_pairs WHERE id=?", (pair["id"],))[0]
-                    oi = Image.open(BytesIO(rr["image_blob"])).convert("RGB")
-                    ma = Image.open(BytesIO(rr["mask_blob"])).convert("L")
-                    scale = min(1.0, float(max_side)/max(oi.size))
-                    size = (max(1,int(oi.width*scale)), max(1,int(oi.height*scale)))
-                    oi = oi.resize(size, Image.Resampling.BILINEAR)
-                    ma = ma.resize(size, Image.Resampling.NEAREST)
-                    rgb_a = np.asarray(oi, dtype=np.float32)/255.0
-                    hsv_a = np.asarray(oi.convert("HSV"), dtype=np.float32)/255.0
-                    gray_a = np.asarray(oi.convert("L"), dtype=np.float32)[...,None]/255.0
-                    feats = np.concatenate([rgb_a,hsv_a,gray_a],axis=2).reshape(-1,7)
-                    labels = (np.asarray(ma).reshape(-1)>127).astype(np.uint8)
-                    pick = rng.choice(len(labels), size=min(5000,len(labels)), replace=False)
-                    feats, labels = feats[pick], labels[pick]
-                    if idx in test_set:
-                        test_X.append(feats); test_y.append(labels)
-                    else:
-                        train_X.append(feats); train_y.append(labels)
-                if not train_X or not test_X:
-                    st.error("Could not form training and testing sets. Add more annotated pairs.")
-                else:
-                    Xtr=np.concatenate(train_X); ytr=np.concatenate(train_y)
-                    Xte=np.concatenate(test_X); yte=np.concatenate(test_y)
-                    if len(np.unique(ytr))<2:
-                        st.error("Training masks must contain both foreground (white) and background (black) pixels.")
-                    else:
-                        seg_model=RFC(n_estimators=160, max_depth=18, class_weight="balanced_subsample", random_state=42, n_jobs=-1)
-                        seg_model.fit(Xtr,ytr)
-                        yp=seg_model.predict(Xte)
-                        metrics={"pixel_accuracy":float(accuracy_score(yte,yp)),
-                                 "foreground_iou":float(jaccard_score(yte,yp,zero_division=0)),
-                                 "foreground_f1":float(f1_score(yte,yp,zero_division=0)),
-                                 "train_pairs":len(train_X),"test_pairs":len(test_X),
-                                 "note":"Pixel metrics are affected by class imbalance and image sampling; validate on independent annotated experiments."}
-                        buf=BytesIO(); joblib.dump(seg_model,buf); blob=buf.getvalue()
-                        fname="biofilm_pixel_segmentation.joblib"
-                        execute("INSERT OR REPLACE INTO ai_models(task,model_file,metrics_json,class_names,model_blob,trained_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)",
-                                ("AI Biofilm Segmentation",fname,json.dumps(metrics),json.dumps(["background","biofilm"]),blob))
-                        (MODEL_DIR/fname).write_bytes(blob)
-                        st.success("Segmentation model trained and saved.")
-                        st.json(metrics)
-            except Exception as ex:
-                st.error(f"Segmentation training failed: {ex}")
-    st.subheader("4 · Apply saved segmentation model")
-    seg_model, seg_meta = load_ai_model("AI Biofilm Segmentation")
-    pred_file=st.file_uploader("Upload an image for AI segmentation", type=["png","jpg","jpeg","tif","tiff"], key="seg_prediction")
-    if pred_file:
-        try:
-            im=Image.open(BytesIO(pred_file.getvalue())).convert("RGB")
-            st.image(im, caption="Original image", use_container_width=True)
-            if seg_model is None:
-                st.info("No trained segmentation model is available yet. Annotate pairs and train it above.")
-            elif st.button("Segment this image", type="primary"):
-                scale=min(1.0,512/max(im.size))
-                size=(max(1,int(im.width*scale)),max(1,int(im.height*scale)))
-                small=im.resize(size,Image.Resampling.BILINEAR)
-                ra=np.asarray(small,dtype=np.float32)/255.0
-                ha=np.asarray(small.convert("HSV"),dtype=np.float32)/255.0
-                ga=np.asarray(small.convert("L"),dtype=np.float32)[...,None]/255.0
-                fx=np.concatenate([ra,ha,ga],axis=2).reshape(-1,7)
-                pred=seg_model.predict(fx).reshape(size[1],size[0]).astype(np.uint8)
-                mask=Image.fromarray(pred*255).resize(im.size,Image.Resampling.NEAREST)
-                overlay=np.asarray(im).copy(); m=np.asarray(mask)>0
-                overlay[m]=(0.65*overlay[m]+0.35*np.array([255,0,160])).astype(np.uint8)
-                st.image(mask,caption="AI mask: white = predicted biofilm",use_container_width=True)
-                st.image(overlay,caption="AI segmentation overlay",use_container_width=True)
-                st.metric("Predicted biofilm pixel coverage",f"{100*m.mean():.2f}%")
-                st.download_button("Download AI mask",image_bytes(mask),"BIOFILM360PZ_AI_mask.png","image/png")
-                st.download_button("Download AI overlay",image_bytes(Image.fromarray(overlay)),"BIOFILM360PZ_AI_overlay.png","image/png")
-        except Exception as ex:
-            st.error(f"Could not process image: {ex}")
-
 # -------------------- TRANSPORT SIMULATION --------------------
-elif page == "Biofilm Transport Simulation":
-    st.title("Biofilm Transport & Stagnation Simulation")
-    st.write("Explore a simplified two-dimensional advection–diffusion model for transport around a biofilm-like porous region.")
-    st.warning("This is an educational numerical model, not a validated fluid-dynamics solver. It does not represent a particular organism, antibiotic, probiotic, vessel geometry or measured experimental condition unless you calibrate and validate it.")
-    c1,c2,c3=st.columns(3)
-    with c1: velocity=st.slider("Flow velocity (relative units)",0.0,1.0,0.25,0.05)
-    with c2: diffusivity=st.slider("Diffusion coefficient (relative units)",0.01,0.25,0.08,0.01)
-    with c3: permeability=st.slider("Biofilm-region permeability",0.02,1.0,0.18,0.02)
-    steps=st.slider("Simulation steps",20,300,120,20)
-    sim_name=st.text_input("Simulation label", "Exploratory run")
-    if st.button("Run transport simulation",type="primary"):
-        n=80; dx=1.0; dt=min(0.12,0.18/(4*diffusivity+velocity+1e-9))
-        yy,xx=np.mgrid[0:n,0:n]
-        barrier=(xx>28)&(xx<55)&(yy>18)&(yy<63)
-        local_D=np.where(barrier,diffusivity*permeability,diffusivity)
-        conc=np.zeros((n,n),dtype=np.float64)
-        for _ in range(int(steps)):
-            left=np.roll(conc,1,axis=1); right=np.roll(conc,-1,axis=1)
-            up=np.roll(conc,1,axis=0); down=np.roll(conc,-1,axis=0)
-            lap=left+right+up+down-4*conc
-            grad_x=(conc-np.roll(conc,1,axis=1))
-            conc=conc+dt*(local_D*lap-velocity*grad_x)
-            conc[:,0]=1.0; conc[:,-1]=conc[:,-2]; conc[0,:]=conc[1,:]; conc[-1,:]=conc[-2,:]
-            conc=np.clip(conc,0,1)
-        st.session_state["biofilm_sim_result"]=(conc,barrier)
-        execute("INSERT INTO simulation_runs(name,velocity,diffusivity,permeability,steps,notes) VALUES(?,?,?,?,?,?)",
-                (sim_name,velocity,diffusivity,permeability,int(steps),"Dimensionless exploratory advection-diffusion model"))
-    if "biofilm_sim_result" in st.session_state:
-        conc,barrier=st.session_state["biofilm_sim_result"]
-        import matplotlib.pyplot as plt
-        fig,ax=plt.subplots(figsize=(9,4.8))
-        im=ax.imshow(conc,origin="lower",cmap="viridis",vmin=0,vmax=1)
-        ax.contour(barrier.astype(float),levels=[0.5],colors="white",linewidths=1.2)
-        ax.set_title("Simulated relative concentration field")
-        ax.set_xlabel("Downstream direction (grid units)"); ax.set_ylabel("Cross-flow direction (grid units)")
-        fig.colorbar(im,ax=ax,label="Relative concentration")
-        st.pyplot(fig); plt.close(fig)
-        st.metric("Mean concentration in biofilm region",f"{conc[barrier].mean():.3f}")
-        st.metric("Mean concentration outside region",f"{conc[~barrier].mean():.3f}")
-        st.download_button("Download concentration field CSV",pd.DataFrame(conc).to_csv(index=False).encode("utf-8-sig"),"BIOFILM360PZ_transport_field.csv","text/csv")
-    simhist=df_query("SELECT id AS ID,name AS Name,velocity AS Velocity,diffusivity AS Diffusivity,permeability AS Permeability,steps AS Steps,created_at AS 'Created at' FROM simulation_runs ORDER BY id DESC")
-    if not simhist.empty:
-        st.subheader("Saved simulation runs"); st.dataframe(simhist,use_container_width=True,hide_index=True)
-
 # -------------------- MODEL MANAGEMENT --------------------
-elif page == "AI Model Management":
-    st.title("AI Model Management & Evaluation")
-    st.write("Review trained models, evaluation metrics, labels and downloadable model files.")
-    models=rows("SELECT task,model_file,metrics_json,class_names,trained_at FROM ai_models ORDER BY task")
-    if not models:
-        st.info("No trained models saved yet. Use AI Laboratory and AI Segmentation to create models.")
-    else:
-        for rec in models:
-            with st.expander(f"{rec['task']} · trained {rec['trained_at']}", expanded=True):
-                st.write({"Model file":rec["model_file"],"Classes":rec["class_names"]})
-                if rec["metrics_json"]:
-                    try: st.json(json.loads(rec["metrics_json"]))
-                    except Exception: st.code(rec["metrics_json"])
-                model_blob=rows("SELECT model_blob FROM ai_models WHERE task=?",(rec["task"],))[0]["model_blob"]
-                if model_blob:
-                    st.download_button("Download model file",model_blob,rec["model_file"],"application/octet-stream",key=f"download_model_{hashlib.sha256(rec['task'].encode()).hexdigest()[:8]}")
-                if st.button("Delete this saved model",key=f"delete_model_{hashlib.sha256(rec['task'].encode()).hexdigest()[:8]}"):
-                    execute("DELETE FROM ai_models WHERE task=?",(rec["task"],))
-                    st.success("Model removed from the registry. Refresh to update the list.")
-
 # -------------------- DATA MANAGEMENT --------------------
 elif page == "Data Management":
     st.title("Data Management & Backups")
@@ -1844,45 +1932,6 @@ elif page == "Data Management":
 
 
 # -------------------- AI MICROBIAL IDENTIFICATION --------------------
-elif page == "AI Microbial Identification":
-    st.title("AI-Assisted Microbial Identification Lab")
-    st.write("An educational image-screening workspace for stained smear morphology.")
-    st.warning("Morphology and Gram appearance alone cannot reliably establish genus or species identity. This module provides experimental candidate patterns only; confirm using validated laboratory methods.")
-    uploaded = st.file_uploader("Upload a stained smear / microscopy image", type=["png","jpg","jpeg","tif","tiff"], key="micro_id_upload")
-    if uploaded:
-        im = ImageOps.exif_transpose(Image.open(BytesIO(uploaded.getvalue()))).convert("RGB")
-        st.image(im, caption=uploaded.name, use_container_width=True)
-        st.subheader("Describe the visible microscopy context")
-        c1,c2 = st.columns(2)
-        with c1:
-            stain = st.selectbox("Stain / method", ["Gram stain","Ziehl–Neelsen / acid-fast","Methylene blue","Lactophenol cotton blue","Other / unknown"])
-            reaction = st.selectbox("Observed staining appearance", ["Gram-positive / purple","Gram-negative / pink","Acid-fast positive appearance","Not assessed / uncertain"])
-        with c2:
-            shape = st.selectbox("Dominant visible form", ["Cocci","Bacilli","Coccobacilli","Curved / spiral","Budding yeast","Pseudohyphae / hyphae","Mixed / unclear"])
-            arrangement = st.selectbox("Arrangement", ["Clusters","Chains","Pairs","Single","Palisades","Mixed / unclear"])
-        st.subheader("Morphology-based educational differential")
-        candidates = []
-        if shape == "Cocci" and arrangement == "Clusters" and reaction == "Gram-positive / purple":
-            candidates = ["Staphylococcus-like morphology"]
-        elif shape == "Cocci" and arrangement == "Chains" and reaction == "Gram-positive / purple":
-            candidates = ["Streptococcus-like morphology", "Enterococcus-like morphology"]
-        elif shape == "Cocci" and arrangement == "Pairs":
-            candidates = ["Diplococcal morphology (multiple possible genera)"]
-        elif shape in ["Bacilli","Coccobacilli"] and reaction == "Gram-negative / pink":
-            candidates = ["Gram-negative bacillary morphology (multiple possible genera)"]
-        elif shape == "Bacilli" and reaction == "Gram-positive / purple":
-            candidates = ["Gram-positive bacillary morphology (multiple possible genera)"]
-        elif shape in ["Budding yeast","Pseudohyphae / hyphae"]:
-            candidates = ["Yeast / fungal morphology; consider Candida and other fungi"]
-        elif shape == "Curved / spiral":
-            candidates = ["Curved or spiral morphology; several unrelated genera are possible"]
-        else:
-            candidates = ["Insufficient morphological information for a useful candidate"]
-        for item in candidates:
-            st.markdown(f"- **{item}**")
-        st.info("This is a rule-based teaching aid, not an AI diagnosis. Image quality, stain quality, magnification, specimen source and confirmatory tests matter.")
-        st.caption("Planned next step: train and validate a dedicated image model using curated, licensed, independently labelled images and patient-independent test sets.")
-
 # -------------------- VIRTUAL LABORATORY --------------------
 elif page == "Virtual Laboratory":
     st.markdown("""<style> div[data-testid="stForm"] {background:linear-gradient(135deg,#ffffff 0%,#f2f8f7 100%); border:1px solid #d8e7e4; border-radius:18px; padding:18px;} div[data-testid="stVerticalBlockBorderWrapper"] {transition:box-shadow .22s ease, transform .22s ease;} div[data-testid="stVerticalBlockBorderWrapper"]:hover {box-shadow:0 8px 24px rgba(23,51,58,.08);} div[data-testid="stProgressBar"] > div > div {transition:width .35s ease;} </style>""", unsafe_allow_html=True)
@@ -2146,5 +2195,5 @@ elif page == "About the Project":
     st.subheader("Measurement interpretation")
     st.markdown(""" - Crystal Violet stained-area percentage is an image-derived metric and does not distinguish viable from non-viable cells. - Pixel counts can be converted to physical dimensions only when a valid image calibration is supplied. - Morphology and staining observations alone do not establish species identity. - Treatment-group graphs are descriptive and require biological replication and appropriate statistical analysis. - Cloud reference comparison is a visual similarity aid, not a trained AI model or diagnostic classifier. """)
     st.subheader("AI module and limitations")
-    st.markdown(""" - AI Laboratory supports labelled image storage, baseline Random Forest training, hold-out evaluation and model saving for morphology, maturity and organism-image classification. - AI Predictions applies a saved model to a new image and displays class scores. - These baseline features are not a validated deep-learning diagnostic system. Species predictions require independent reference confirmation. - AI Segmentation provides a pixel-level Random Forest baseline trained from paired images and human-annotated binary masks. It requires representative annotations and independent validation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
+    st.markdown(""" - AI Laboratory groups dataset training, image predictions, biofilm segmentation, microbial morphology, transport simulation and model management in one workspace. - Baseline image classifiers and segmentation models are research prototypes, not validated diagnostic systems. Species predictions require independent reference confirmation. - Biofilm Transport Simulation provides a simplified 2D advection–diffusion exploration, not a validated CFD or pharmacokinetic model. - Avoid mixing images from the same biological replicate across training and test sets. Use independent experiments for final validation. """)
     st.caption("MICRO-SCOPE360 · Integrated microbiology, research, AI and learning platform")
