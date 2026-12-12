@@ -1136,8 +1136,8 @@ elif page == "Image Upload":
 # -------------------- CRYSTAL VIOLET --------------------
 elif page == "Crystal Violet Analysis":
     st.title("Crystal Violet · Biofilm Image Analysis")
-    st.write("Upload an image, select the specimen region and review the automatically detected Crystal Violet staining. The interface explains each result in plain language so you can present the findings without doing calculations in front of an audience.")
-    st.warning("Crystal Violet estimates attached biomass-associated material. It does not distinguish living from dead cells, measure viable counts or directly determine biofilm thickness.")
+    st.write("Select the region of interest, review the automatic binary mask and magenta overlay, measure stained-area coverage, compare with your private cloud references and save the result to your research records.")
+    st.warning("Crystal Violet estimates attached stained biomass-associated material. It does not distinguish living from dead cells, measure viable counts or directly determine biofilm thickness.")
     f=st.file_uploader("Upload Crystal Violet-stained image", type=["jpg","jpeg","png","tif","tiff"], key="cv_file_updated")
     if f:
         try:
@@ -1147,44 +1147,54 @@ elif page == "Crystal Violet Analysis":
             rgb=np.asarray(original)
             hsv=np.asarray(original.convert("HSV"))
             h,sat,val=hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
-            st.subheader("1 · Image quality and specimen selection")
-            st.image(original, caption=f"{f.name} · image resolution {W:,} × {H:,} pixels", use_container_width=True)
-            gray_full=np.asarray(original.convert("L"),dtype=np.uint8)
-            mean_brightness=float(gray_full.mean())
-            if W < 300 or H < 300:
-                st.warning("This image has relatively low pixel resolution. Very small stained structures may not be resolved reliably.")
-            if mean_brightness < 35 or mean_brightness > 235:
-                st.warning("The image appears unusually dark or bright. Check illumination and exposure before interpreting the measurements.")
-            if OPENCV_AVAILABLE:
-                sharpness=float(cv2.Laplacian(gray_full,cv2.CV_64F).var())
-                if sharpness < 20:
-                    st.warning("The image may be out of focus or blurred. Segmentation measurements may be unreliable.")
-            st.caption("Image-quality checks are screening indicators. They are not a validated pass/fail test.")
-            st.markdown("**Select the specimen region (ROI).** Move the boundaries to exclude the surrounding dish, empty background or labels.")
+            st.subheader("1 · Image and ROI selection")
+            st.image(original, caption=f"{f.name} · {W:,} × {H:,} px", use_container_width=True)
             xcol,ycol=st.columns(2)
             with xcol:
-                left,right=st.slider("Horizontal specimen boundaries (%)",0,100,(0,100),key="cv_roi_x_updated")
+                left,right=st.slider("Horizontal ROI boundaries (%)",0,100,(0,100),key="cv_roi_x_updated")
             with ycol:
-                top,bottom=st.slider("Vertical specimen boundaries (%)",0,100,(0,100),key="cv_roi_y_updated")
+                top,bottom=st.slider("Vertical ROI boundaries (%)",0,100,(0,100),key="cv_roi_y_updated")
             if right<=left or bottom<=top:
-                st.error("Please make sure the right and bottom boundaries are beyond the left and top boundaries.")
+                st.error("Set right greater than left and bottom greater than top.")
                 st.stop()
             x1,x2=int(W*left/100),max(int(W*right/100),1)
             y1,y2=int(H*top/100),max(int(H*bottom/100),1)
             roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
-            st.subheader("2 · Physical scale calibration (recommended for area measurements)")
-            st.write("If the image contains a scale bar or was captured with a calibrated microscope/camera, enter its physical scale. This lets the app report area in SI-derived units instead of pixel area.")
-            calibrated=st.checkbox("I know the image scale",value=False,key="cv_calibrated_toggle")
-            um_per_pixel=None
-            if calibrated:
-                um_per_pixel=st.number_input("Image scale (micrometres per pixel, µm/pixel)",min_value=0.0001,max_value=10000.0,value=1.0,step=0.1,format="%.4f",key="cv_um_per_pixel")
-                st.caption("Use the scale stated by your microscope/camera software or calculate it from a visible scale bar before entering it. Do not guess this value.")
-            else:
-                st.info("No physical calibration supplied. The app will report percentage coverage and dimensionless image indices; physical area will be marked as unavailable rather than inventing an SI measurement.")
+            # Interactive scale-bar / stage-micrometer calibration.
+            st.subheader("2 · Image calibration")
+            with st.expander("Calibrate this image for physical area measurements", expanded=False):
+                st.write("Use a visible scale bar or stage micrometer in this same image. Mark the two ends of a known distance, enter that distance in micrometres, and the app calculates the image scale.")
+                use_calibration=st.checkbox("Calibrate using a known distance in this image",value=False,key="cv_calibration_enabled")
+                um_per_pixel=None
+                if use_calibration:
+                    st.caption("Adjust the four pixel coordinates so the line joins the two ends of the scale bar or known micrometer interval.")
+                    c1,c2,c3,c4=st.columns(4)
+                    with c1: cal_x1=st.slider("Point 1 · X (px)",0,max(W-1,0),int(W*0.1),key="cv_cal_x1")
+                    with c2: cal_y1=st.slider("Point 1 · Y (px)",0,max(H-1,0),int(H*0.5),key="cv_cal_y1")
+                    with c3: cal_x2=st.slider("Point 2 · X (px)",0,max(W-1,0),int(W*0.9),key="cv_cal_x2")
+                    with c4: cal_y2=st.slider("Point 2 · Y (px)",0,max(H-1,0),int(H*0.5),key="cv_cal_y2")
+                    known_distance_um=st.number_input("Known distance between the two points (µm)",min_value=0.001,max_value=1000000.0,value=100.0,step=1.0,key="cv_known_distance_um")
+                    pixel_distance=float(np.hypot(cal_x2-cal_x1,cal_y2-cal_y1))
+                    if pixel_distance<=0:
+                        st.error("The two calibration points must be different.")
+                    else:
+                        um_per_pixel=float(known_distance_um)/pixel_distance
+                        preview=original.copy()
+                        from PIL import ImageDraw
+                        draw=ImageDraw.Draw(preview)
+                        draw.line((cal_x1,cal_y1,cal_x2,cal_y2),fill=(255,0,255),width=max(2,W//500))
+                        r=max(4,W//250)
+                        for px,py in ((cal_x1,cal_y1),(cal_x2,cal_y2)):
+                            draw.ellipse((px-r,py-r,px+r,py+r),fill=(255,255,0),outline=(0,0,0),width=2)
+                        st.image(preview,caption="Calibration preview · magenta line should span the known scale",use_container_width=True)
+                        st.success(f"Calculated image scale: {um_per_pixel:.6g} µm/pixel · {pixel_distance:.2f} pixels represent {known_distance_um:g} µm")
+                        st.caption("Calibration is valid only for this image and the same magnification, camera adapter, resolution and crop. Recalibrate if any of these change.")
+                else:
+                    st.info("Without calibration, coverage (%) and pixel-based measurements remain available; physical areas will not be reported.")
 
-            st.subheader("3 · Adjustable Crystal Violet detection")
-            st.caption("Adjust the violet-stain detection and cleanup. The bright magenta overlay is deliberately retained so you can visually verify the detected regions.")
+            st.subheader("3 · Automatic Crystal Violet segmentation")
+            st.caption("Adjust the violet-stain detection and cleanup. The bright magenta overlay is retained for visual verification.")
             t1,t2,t3,t4=st.columns(4)
             with t1: hue_low=st.slider("Violet colour lower threshold",0,255,150,key="cv_hue_low")
             with t2: hue_high=st.slider("Violet colour upper threshold",0,255,245,key="cv_hue_high")
@@ -1205,10 +1215,9 @@ elif page == "Crystal Violet Analysis":
                 if close_iterations:
                     mask_arr=cv2.morphologyEx(mask_arr,cv2.MORPH_CLOSE,kernel,iterations=int(close_iterations))
             detected=mask_arr>0
-            # Black = detected Crystal Violet signal; white = background/outside ROI.
             bw_mask=np.where(detected,0,255).astype(np.uint8)
             overlay=rgb.copy()
-            overlay[detected]=(255,35,170)  # Preserve the bright magenta overlay.
+            overlay[detected]=(255,35,170)
             roi_pixels=int(roi.sum()); stained_pixels=int(detected.sum())
             coverage=100.0*stained_pixels/roi_pixels if roi_pixels else 0.0
             gray=np.asarray(original.convert("L"))[detected]
@@ -1221,68 +1230,56 @@ elif page == "Crystal Violet Analysis":
                 component_count=len(areas)
                 largest_fraction=(max(areas)/stained_pixels) if areas else 0.0
             pattern,pattern_basis=infer_biofilm_pattern(coverage,component_count,largest_fraction)
-            st.subheader("4 · Segmentation review — original, binary mask and magenta overlay")
+
+            st.subheader("4 · Automatic mask and visual quality check")
             a,b,c=st.columns(3)
-            a.image(original.crop((x1,y1,x2,y2)),caption="Selected specimen region",use_container_width=True)
+            a.image(original.crop((x1,y1,x2,y2)),caption="Selected ROI",use_container_width=True)
             b.image(Image.fromarray(bw_mask,mode="L"),caption="Binary mask · black = detected stain",use_container_width=True)
-            c.image(Image.fromarray(overlay),caption="Magenta overlay · magenta = detected stain",use_container_width=True)
-            st.caption("Check that the magenta regions follow the visible violet staining. If not, adjust the colour thresholds or ROI before saving the analysis.")
+            c.image(Image.fromarray(overlay),caption="Overlay · magenta = detected stain",use_container_width=True)
 
-            st.subheader("5 · Results explained in plain language")
-            m1,m2,m3=st.columns(3)
-            m1.metric("Biofilm-associated staining coverage",f"{coverage:.1f}%")
-            m1.caption("Meaning: the share of the selected specimen region classified as violet-stained. Purpose: compare how much of the surface is covered under consistent imaging conditions.")
-            if calibrated:
-                metres_per_pixel=float(um_per_pixel)*1e-6
-                roi_area_m2=roi_pixels*(metres_per_pixel**2)
-                stained_area_m2=stained_pixels*(metres_per_pixel**2)
-                roi_area_mm2=roi_area_m2*1e6
-                stained_area_mm2=stained_area_m2*1e6
-                m2.metric("Detected stained area",f"{stained_area_mm2:.4g} mm²")
-                m2.caption("Meaning: estimated physical area occupied by detected stain. Purpose: compare specimen area when the image has a valid physical scale.")
-                m3.metric("Selected specimen area",f"{roi_area_mm2:.4g} mm²")
-                m3.caption("Meaning: total calibrated area analysed. Purpose: provide the denominator for interpreting stained coverage.")
+            st.subheader("5 · Core biofilm measurements")
+            m1,m2,m3,m4=st.columns(4)
+            m1.metric("Stained-area coverage",f"{coverage:.2f}%")
+            m2.metric("Stained area",f"{stained_pixels:,} px")
+            m3.metric("ROI area",f"{roi_pixels:,} px")
+            m4.metric("Mean stained intensity",f"{mean_gray:.1f}/255")
+            if um_per_pixel is not None:
+                px_to_mm=float(um_per_pixel)/1000.0
+                stained_area_mm2=stained_pixels*(px_to_mm**2)
+                roi_area_mm2=roi_pixels*(px_to_mm**2)
+                st.markdown("**Calibrated physical measurements**")
+                p1,p2,p3=st.columns(3)
+                p1.metric("Detected stained area",f"{stained_area_mm2:.6g} mm²")
+                p2.metric("Selected specimen area",f"{roi_area_mm2:.6g} mm²")
+                p3.metric("Image scale",f"{um_per_pixel:.5g} µm/pixel")
             else:
-                roi_area_m2=None; stained_area_m2=None
-                m2.metric("Detected stained area","Not calibrated")
-                m2.caption("Meaning: physical area cannot be calculated without a scale. Purpose: prevents pixel counts being mistaken for real-world area.")
-                m3.metric("Selected specimen area","Not calibrated")
-                m3.caption("Meaning: physical area cannot be calculated without a scale. Purpose: prevents unsupported area claims.")
-            m4,m5=st.columns(2)
-            m4.metric("Normalized stained-region brightness",f"{normalized_brightness:.3f}")
-            m4.caption("Meaning: average grayscale brightness scaled from 0 to 1 (dimensionless). Purpose: describe image darkness/brightness under standardized lighting; it is not absorbance or biomass concentration.")
-            m5.metric("Separate stained regions",str(component_count) if component_count is not None else "Unavailable")
-            m5.caption("Meaning: number of separated detected regions (a count). Purpose: describe whether staining is continuous or fragmented; it is not a measure of biofilm thickness.")
-            st.markdown(f"**Image-derived staining pattern: {pattern}**")
-            st.write(f"**What this means:** {pattern_basis}. This is a descriptive pattern from the uploaded 2D image, not a validated classification of biofilm architecture.")
-
-            measurement_rows=[
-                ("Stained-area coverage",round(coverage,2),"% (dimensionless ratio)","Proportion of selected specimen area detected as violet staining.","Compare surface coverage between consistently acquired images."),
-                ("Normalized stained-region brightness",round(normalized_brightness,4),"dimensionless (0–1)","Average grayscale brightness of detected stain, normalized to a 0–1 scale.","Describe image appearance only; not a chemical absorbance or biomass concentration."),
-                ("Separate stained regions",component_count if component_count is not None else "Unavailable","count","Number of detected connected stained regions.","Describe fragmentation or clustering in the 2D image."),
-                ("Staining pattern",pattern,"descriptive category",pattern_basis,"Provide a concise visual description for research records.")]
-            if calibrated:
-                measurement_rows.extend([
-                    ("Detected stained area",round(stained_area_mm2,6),"mm²","Physical area of detected stained pixels using the supplied calibration.","Compare stained surface area across calibrated images."),
-                    ("Selected specimen area",round(roi_area_mm2,6),"mm²","Physical area of the selected analysis region.","Define the total analysed specimen area."),
-                    ("Image scale",round(float(um_per_pixel),6),"µm/pixel","Physical length represented by one image pixel.","Convert image area into SI-derived physical area units.")])
-            else:
-                measurement_rows.append(("Physical area","Not available","requires calibration","No physical scale was supplied.","Add a verified microscope/camera scale to calculate area in mm²."))
-            measurements=pd.DataFrame(measurement_rows,columns=["Result","Value","Unit","Meaning","Purpose"])
+                stained_area_mm2=None; roi_area_mm2=None
+                st.info("Physical area: not calibrated. Use the calibration tool above to calculate stained and specimen area in mm².")
+            st.markdown(f"**Detected biofilm-associated staining pattern: {pattern}**")
+            st.write(pattern_basis)
+            st.caption("Pattern labels are descriptive image-derived categories based on stained-area coverage and connected regions; they are not validated biofilm architecture or thickness classifications.")
+            measurements=pd.DataFrame([
+                ("Image width",W,"pixels"),("Image height",H,"pixels"),("ROI area",roi_pixels,"pixels"),
+                ("Detected stained area",stained_pixels,"pixels"),("Background area within ROI",max(0,roi_pixels-stained_pixels),"pixels"),
+                ("Stained-area coverage",round(coverage,3),"%"),("Mean stained grayscale intensity",round(mean_gray,3),"0–255"),
+                ("Normalized stained-region brightness",round(normalized_brightness,4),"dimensionless (0–1)"),
+                ("Detected connected regions",component_count if component_count is not None else "OpenCV unavailable","count"),
+                ("Pattern category",pattern,"descriptive")],columns=["Measurement","Value","Unit"])
+            if um_per_pixel is not None:
+                measurements.loc[len(measurements)]=["Image scale",round(um_per_pixel,6),"µm/pixel"]
+                measurements.loc[len(measurements)]=["Detected stained area",round(stained_area_mm2,8),"mm²"]
+                measurements.loc[len(measurements)]=["ROI physical area",round(roi_area_mm2,8),"mm²"]
             st.dataframe(measurements,use_container_width=True,hide_index=True)
-            st.info("For a scientific comparison, use the same stain protocol, washing, illumination, magnification, camera settings and ROI rules for every sample. Crystal Violet measures total attached stained material, not cell viability.")
 
             st.subheader("6 · Private cloud reference comparison")
-            st.caption("This compares image features with cloud images explicitly labelled as Crystal Violet references. It is a visual similarity aid, not a trained or validated biofilm classifier.")
-            if st.button("Compare with cloud Crystal Violet references",type="primary",key="cv_cloud_compare_updated"):
+            st.caption("The app compares the uploaded image with cloud references explicitly identified as Crystal Violet-stained. This is a non-AI visual comparison, not a trained model or validated biofilm classification.")
+            if st.button("Compare with cloud biofilm references",type="primary",key="cv_cloud_compare_updated"):
                 with st.spinner("Comparing with selected cloud reference images…"):
                     matches=compare_with_cloud_image(image_bytes(original.crop((x1,y1,x2,y2))),"crystal_violet")
                 if matches:
                     top=matches[:12]
                     mean_similarity=float(np.mean([x["similarity"] for x in top]))*100
-                    st.metric("Average visual similarity to closest references",f"{mean_similarity:.1f}%")
-                    st.caption("Meaning: similarity of image-feature patterns, not probability of biofilm identity. Purpose: exploratory comparison with similarly labelled reference images.")
-                    st.markdown(f"**Your image pattern:** {pattern}")
+                    st.metric("Mean similarity of closest cloud references",f"{mean_similarity:.1f}%")
                     ref_coverages=[float(np.asarray(item.get("features",[0]))[0])*100 for item in top if item.get("features")]
                     if ref_coverages:
                         ref_pattern_counts={}
@@ -1290,8 +1287,12 @@ elif page == "Crystal Violet Analysis":
                             ref_pattern,_=infer_biofilm_pattern(ref_cov)
                             ref_pattern_counts[ref_pattern]=ref_pattern_counts.get(ref_pattern,0)+1
                         common_pattern=max(ref_pattern_counts.items(),key=lambda z:z[1])[0]
-                        st.write(f"Most frequent descriptive pattern among the closest reference images: **{common_pattern}**. Reference coverage average: {np.mean(ref_coverages):.1f}%.")
-                    st.caption(f"Reference images compared: {len(matches)} images.")
+                        st.markdown(f"**Your image pattern:** {pattern}")
+                        st.markdown(f"**Most frequent pattern among closest cloud references:** {common_pattern}")
+                        st.write(f"Closest reference images show an average violet-stained pixel fraction of {np.mean(ref_coverages):.1f}%. Your image's own measured coverage is {coverage:.1f}%. These are descriptive image comparisons, not a validated biofilm classification.")
+                    else:
+                        st.markdown(f"**Your image pattern:** {pattern}")
+                    st.caption(f"Reference images compared: {len(matches)} · Matched filenames are not displayed.")
                 else:
                     st.warning("No cloud images are currently identifiable as Crystal Violet-stained references. Confocal and other biofilm microscopy images are not treated as equivalent Crystal Violet references.")
 
@@ -1302,12 +1303,11 @@ elif page == "Crystal Violet Analysis":
                 sample=rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?",(sid,))[0] if sid!="Not linked" else {}
                 digest=hashlib.sha256(raw).hexdigest()
                 execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_gray,um_per_pixel,roi_area_um2,stained_area_um2,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,val_max,mean_gray,float(um_per_pixel) if calibrated else None,(roi_area_m2*1e12) if calibrated else None,(stained_area_m2*1e12) if calibrated else None,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
+                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,val_max,mean_gray,float(um_per_pixel) if um_per_pixel is not None else None,(roi_area_mm2*1e6) if roi_area_mm2 is not None else None,(stained_area_mm2*1e6) if stained_area_mm2 is not None else None,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
                 st.success("Crystal Violet analysis saved to Research Results.")
-            d1,d2,d3=st.columns(3)
-            d1.download_button("Download explained results (CSV)",csv_download(measurements),"MICROSCOPE360_CV_explained_results.csv","text/csv")
-            d2.download_button("Download black-and-white mask",image_bytes(Image.fromarray(bw_mask,mode="L")),"MICROSCOPE360_CV_mask.png","image/png")
-            d3.download_button("Download magenta overlay",image_bytes(Image.fromarray(overlay)),"MICROSCOPE360_CV_magenta_overlay.png","image/png")
+            st.download_button("Download measurements CSV",csv_download(measurements),"MICROSCOPE360_CV_measurements.csv","text/csv")
+            st.download_button("Download black-and-white mask",image_bytes(Image.fromarray(bw_mask,mode="L")),"MICROSCOPE360_CV_mask.png","image/png")
+            st.download_button("Download magenta overlay",image_bytes(Image.fromarray(overlay)),"MICROSCOPE360_CV_magenta_overlay.png","image/png")
         except Exception as exc:
             st.error(f"Crystal Violet analysis failed: {type(exc).__name__}: {exc}")
 
