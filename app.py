@@ -2236,19 +2236,15 @@ elif page == "Data Management":
 # -------------------- VIRTUAL LABORATORY --------------------
 elif page == "Virtual Laboratory":
     st.title("Virtual Laboratory")
-    st.write("Access the dedicated MICROSCOPE360 practical-skills simulator. It runs independently from the main research platform.")
+    st.write("Open the dedicated MICROSCOPE360 practical-skills simulator, hosted independently from the main research platform.")
     st.markdown("### MICROSCOPE360 Virtual Laboratory")
-    st.info("The separate Virtual Laboratory is being deployed. Once its Streamlit URL is added to the main app's Secrets as VIRTUAL_LAB_URL, this page will provide one-click access.")
-    virtual_lab_url = ""
-    try:
-        virtual_lab_url = st.secrets.get("VIRTUAL_LAB_URL", "").strip()
-    except Exception:
-        pass
-    if virtual_lab_url:
-        st.link_button("Open MICROSCOPE360 Virtual Laboratory", virtual_lab_url, type="primary", use_container_width=True)
-    else:
-        st.button("Virtual Laboratory deployment pending", disabled=True, use_container_width=True)
-    st.caption("The practical simulations and their progress run in the separate application. Your main research workspace remains independent.")
+    st.link_button(
+        "Open MICROSCOPE360 Virtual Laboratory",
+        "https://virtuallaboratorypz.streamlit.app/",
+        type="primary",
+        use_container_width=True,
+    )
+    st.caption("The practical simulations run in the separate application. Your main research workspace remains independent.")
 
 
 # -------------------- ASSESSMENT LAB --------------------
