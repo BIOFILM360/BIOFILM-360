@@ -740,6 +740,115 @@ MORPHOLOGY_REFERENCE_ATLAS = [
  {"organism":"Candida albicans","caption":"Candida with pseudohyphae — Wikimedia Commons","url":"https://commons.wikimedia.org/wiki/Special:FilePath/Candida_with_pseudohyphae.jpg","source":"https://commons.wikimedia.org/wiki/File:Candida_with_pseudohyphae.jpg","licence":"Wikimedia Commons — see individual file licence"},
 ]
 
+
+# Component-based practical workbenches. Every object remains visible and selectable;
+# the current checkpoint accepts only its mapped apparatus/action.
+WORKBENCH_CONFIG = {
+ "Gram staining": {
+  "title":"Gram staining workstation", "subtitle":"Select the apparatus or reagent that performs the current laboratory action.",
+  "objects":[
+   ("slide","▱","Prepared slide","Glass slide with teaching smear"),
+   ("saline","◉","Saline","Conceptual suspension medium"),
+   ("loop","⌁","Inoculating loop","Transfer-tool model"),
+   ("rack","▥","Slide rack","Holds the slide during staining"),
+   ("burner","♨","Bunsen burner","Fixation concept only"),
+   ("crystal","🟣","Crystal violet","Primary stain"),
+   ("iodine","🟤","Gram's iodine","Mordant"),
+   ("decolorizer","💧","Decolorizer","Differential decolorization"),
+   ("safranin","🩷","Safranin","Counterstain"),
+   ("wash","🚿","Wash bottle","Rinse-water model"),
+   ("microscope","🔬","Microscope","Examine the stained specimen"),
+  ],
+  "targets":["slide","rack","burner","crystal","iodine","decolorizer","safranin","wash","microscope","microscope"],
+  "result_labels":["Smear slide selected","Slide positioned on staining rack","Fixation concept reviewed","Primary stain applied","Mordant stage completed","Differential stain stage completed","Counterstain applied","Rinse stage completed","Microscope view ready","Gram reaction interpreted"],
+ },
+ "PCR — DNA amplification": {
+  "title":"Molecular biology workstation","subtitle":"Choose the correct component or instrument for each conceptual PCR stage.",
+  "objects":[("sample","🧬","DNA template","Teaching sample"),("primers","🧩","Primers","Forward and reverse primer model"),("polymerase","⚙","DNA polymerase","Enzyme component"),("dntp","🟠","Nucleotide mix","Building-block model"),("tube","🧪","Reaction tube","Closed teaching tube"),("controls","🎛","Controls","Positive and negative controls"),("hood","▱","Clean workspace","Contamination-control concept"),("cycler","▦","Thermal cycler","Cycle-stage animation"),("gel","▥","Detection system","Teaching result display"),("report","▤","Run report","Quality and result record")],
+  "targets":["sample","primers","polymerase","dntp","tube","controls","hood","cycler","gel","report"],
+  "result_labels":["Template selected","Primer pair selected","Polymerase component selected","Nucleotide component selected","Reaction assembly represented","Controls selected","Clean workflow reviewed","Thermal cycling represented","Amplification signal displayed","Run report completed"]
+ },
+ "Ouchterlony — double immunodiffusion": {
+  "title":"Immunodiffusion workstation","subtitle":"Select the gel, wells and immunological components to build and interpret the diffusion pattern.",
+  "objects":[("gel","🟪","Agar gel plate","Gel surface"),("cutter","◌","Well former","Well-layout tool"),("antibody","🟣","Antibody","Central well component"),("antigen_a","🔵","Antigen A","Peripheral sample A"),("antigen_b","🟢","Antigen B","Peripheral sample B"),("pipette","💧","Pipette","Transfer model"),("diffusion","〰","Diffusion field","Molecular diffusion representation"),("precipitin","➰","Precipitin lines","Visible reaction arcs"),("pattern","⌕","Pattern guide","Identity / partial / non-identity"),("record","▤","Result sheet","Interpretation record")],
+  "targets":["gel","cutter","antibody","antigen_a","antigen_b","pipette","diffusion","precipitin","pattern","record"],
+  "result_labels":["Gel plate selected","Well layout prepared","Antibody well identified","Antigen A selected","Antigen B selected","Transfer concept represented","Diffusion fronts shown","Precipitin arcs revealed","Pattern interpretation selected","Result recorded"]
+ },
+ "Antimicrobial susceptibility — disk diffusion": {
+  "title":"Antimicrobial susceptibility workstation","subtitle":"Work with the teaching plate, antimicrobial discs, measurement guide and interpretation chart.",
+  "objects":[("plate","🟡","Agar plate","Teaching agar surface"),("lawn","🦠","Bacterial lawn","Pre-rendered teaching lawn"),("swab","〰","Swab model","Conceptual specimen-spreading tool"),("discs","⚪","Antimicrobial discs","Paper-disc set"),("forceps","⌁","Forceps","Disc-placement tool"),("incubator","▣","Incubator","Validated-stage concept"),("zones","◎","Inhibition zones","Visible clear halos"),("ruler","📏","Zone ruler","Measurement guide"),("chart","▤","Breakpoint chart","Use current validated criteria"),("report","▤","Result report","S/I/R interpretation")],
+  "targets":["plate","lawn","swab","discs","forceps","incubator","zones","ruler","chart","report"],
+  "result_labels":["Teaching plate selected","Lawn representation displayed","Specimen distribution represented","Disc set selected","Disc placement represented","Test stage reviewed","Inhibition halos revealed","Zone measurement opened","Interpretive chart selected","Result report completed"]
+ },
+ "Chicken-egg inoculation — conceptual model": {
+  "title":"Embryonated-egg teaching model","subtitle":"A non-operational model for identifying structures, controls and interpretation concepts.",
+  "objects":[("egg","🥚","Egg model","Cutaway teaching model"),("shell","◯","Shell and membranes","Anatomy layer"),("aircell","◌","Air cell","Anatomical landmark"),("embryo","🐣","Embryo model","Developmental structure"),("membrane","〰","Membrane model","Conceptual compartment"),("label","🏷","Sample identity","Traceability label"),("safety","🛡","Biosafety boundary","Supervised-work reminder"),("route","⌖","Route diagram","Conceptual route only"),("controls","🎛","Controls","Teaching control panel"),("report","▤","Observation record","Evidence and limitations")],
+  "targets":["egg","shell","aircell","embryo","membrane","label","safety","route","controls","report"],
+  "result_labels":["Model selected","Anatomical layers identified","Air-cell landmark identified","Embryo structure identified","Membrane compartment reviewed","Sample identity checked","Safety boundary acknowledged","Conceptual route reviewed","Controls examined","Learning record completed"]
+ },
+ "ELISA — enzyme-linked immunosorbent assay": {
+  "title":"ELISA workstation","subtitle":"Select the plate, assay components, wash system and signal reader in the correct conceptual order.",
+  "objects":[("plate","▦","Microplate","Multi-well plate"),("capture","🟦","Capture antibody","Immobilised binding component"),("block","🛡","Blocking solution","Non-specific binding control"),("sample","🧪","Test sample","Teaching sample"),("wash","🚿","Wash buffer","Wash-stage model"),("detection","🟣","Detection antibody","Detection component"),("enzyme","⚙","Enzyme label","Enzyme-conjugate model"),("substrate","🟠","Substrate","Colour-development model"),("reader","📟","Plate reader","Optical signal"),("controls","🎛","Assay controls","Positive / negative controls")],
+  "targets":["plate","capture","block","sample","wash","detection","enzyme","substrate","reader","controls"],
+  "result_labels":["Microplate selected","Capture component placed","Blocking stage represented","Sample stage represented","Wash stage completed","Detection component selected","Enzyme label represented","Colour signal developed","Optical reading displayed","Controls interpreted"]
+ },
+ "Microscope operation": {
+  "title":"Microscopy workstation","subtitle":"Operate the microscope through its visible controls and specimen components.",
+  "objects":[("microscope","🔬","Microscope","Main instrument"),("lenspaper","▤","Lens paper","Lens-care material"),("slide","▱","Prepared slide","Specimen slide"),("clips","⌑","Stage clips","Slide holder"),("objective","◉","Objective turret","Objective selection"),("light","💡","Illuminator","Light control"),("coarse","⚙","Coarse focus","Large focus adjustment"),("fine","⚙","Fine focus","Fine focus adjustment"),("stage","↔","Mechanical stage","Specimen positioning"),("notebook","▤","Observation notes","Record findings")],
+  "targets":["microscope","lenspaper","slide","clips","objective","light","coarse","fine","stage","notebook"],
+  "result_labels":["Instrument identified","Optics-care step reviewed","Slide placed","Slide secured","Objective selected","Illumination adjusted","Coarse focus adjusted","Fine focus refined","Specimen centred","Observation recorded"]
+ },
+ "Agar plate inoculation — conceptual model": {
+  "title":"Agar plate teaching workstation","subtitle":"A safe conceptual model of plate labelling, transfer tools, pattern recognition and review.",
+  "objects":[("label","🏷","Plate label","Sample identity"),("plate","🟡","Agar plate","Closed teaching plate"),("tool","⌁","Transfer-tool model","Non-operational tool illustration"),("pattern","〰","Pattern guide","Illustrated distribution patterns"),("colonies","🟠","Colony model","Pre-rendered teaching colonies"),("isolates","◉","Separated colonies","Isolation concept"),("controls","🎛","Controls","Teaching controls"),("safety","🛡","Safety reminder","Containment and supervision"),("waste","♻","Waste stream","Approved disposal concept"),("record","▤","Observation record","Result notes")],
+  "targets":["label","plate","tool","pattern","colonies","isolates","controls","safety","waste","record"],
+  "result_labels":["Plate label applied","Teaching plate selected","Tool model identified","Pattern selected","Colony illustration displayed","Isolation concept reviewed","Controls checked","Safety boundary confirmed","Disposal concept reviewed","Observation recorded"]
+ },
+ "Biofilm formation and Crystal Violet analysis": {
+  "title":"Biofilm research workstation","subtitle":"Use the model to define groups, inspect the sample, select an ROI and interpret image measurements.",
+  "objects":[("question","⌕","Study question","Research objective"),("labels","🏷","Sample labels","Group identity"),("control","⚪","Untreated control","Reference group"),("treatment","🧪","Treatment groups","Comparison groups"),("image","▧","Biofilm image","Image review"),("roi","▣","ROI tool","Region-of-interest selection"),("mask","◩","Stain mask","Segmentation overlay"),("measure","📏","Measurement panel","Coverage and intensity"),("compare","▥","Comparison chart","Group comparison"),("report","▤","Research report","Limitations and results")],
+  "targets":["question","labels","control","treatment","image","roi","mask","measure","compare","report"],
+  "result_labels":["Research question defined","Sample groups labelled","Untreated reference selected","Treatment groups selected","Image opened","ROI selected","Stain mask displayed","Image measurements calculated","Groups compared","Research report completed"]
+ },
+ "Complement Fixation Test (CFT)": {
+  "title":"Complement fixation workstation","subtitle":"Select the immunological components and interpret the indicator-cell outcome.",
+  "objects":[("serum","🩸","Test serum","Teaching sample"),("antigen","🧫","Antigen","Corresponding antigen"),("complement","✳","Complement","Complement component"),("complex","🔗","Immune complex","Antigen–antibody reaction"),("rbc","🔴","Indicator RBCs","Sensitised red-cell model"),("haemolysis","🫧","Haemolysis display","Indicator outcome"),("positive","🟢","Positive control","Control pattern"),("negative","🔵","Negative control","Control pattern"),("reader","🔎","Result reader","Interpretation aid"),("report","▤","Result record","Final interpretation")],
+  "targets":["serum","antigen","complement","complex","rbc","haemolysis","positive","negative","reader","report"],
+  "result_labels":["Test serum selected","Corresponding antigen selected","Complement role represented","Primary reaction shown","Indicator system selected","Indicator outcome displayed","Positive control reviewed","Negative control reviewed","Test interpreted","Result documented"]
+ }
+}
+
+def render_practical_workbench(lab_name, idx, state_key):
+    '''Render an always-visible, selectable apparatus bench and return clicked item id.'''
+    cfg = WORKBENCH_CONFIG.get(lab_name)
+    if not cfg:
+        return None
+    target = cfg["targets"][idx]
+    result = cfg["result_labels"][idx]
+    st.markdown(f'''<div style="background:linear-gradient(120deg,#102b46,#164e63 58%,#0f766e);padding:20px 22px;border-radius:20px;color:white;margin:8px 0 14px;box-shadow:0 12px 28px rgba(15,45,65,.18)"> <div style="font-size:10px;letter-spacing:.18em;font-weight:900;color:#a5f3fc">MICROSCOPE360 · LIVE PRACTICAL BENCH</div> <div style="font-size:25px;font-weight:900;margin-top:5px">{html.escape(cfg['title'])}</div> <div style="font-size:13px;color:#dbeafe;margin-top:5px">{html.escape(cfg['subtitle'])}</div> <div style="display:flex;gap:8px;align-items:center;margin-top:15px;flex-wrap:wrap"><span style="background:#fef3c7;color:#78350f;padding:6px 11px;border-radius:30px;font-size:11px;font-weight:900">CHECKPOINT {idx+1:02d}/10</span><span style="background:rgba(255,255,255,.13);padding:6px 11px;border-radius:30px;font-size:11px">Select the correct item on the bench</span></div> </div>''', unsafe_allow_html=True)
+    st.markdown(f'''<div style="background:linear-gradient(180deg,#f8fbff,#eaf1f6);border:1px solid #cbd8e4;border-radius:18px 18px 8px 8px;padding:13px 16px 7px;margin-bottom:9px"> <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="color:#183b56;font-size:13px">AVAILABLE EQUIPMENT & MATERIALS</b><span style="font-size:11px;color:#64748b">All components remain on the bench</span></div> <div style="height:5px;background:linear-gradient(90deg,#0f766e,#38bdf8,#818cf8);border-radius:9px;margin-top:10px"></div> </div>''', unsafe_allow_html=True)
+    clicked = None
+    cols = st.columns(4)
+    for n, (oid, emoji, label, desc) in enumerate(cfg["objects"]):
+        with cols[n % 4]:
+            is_target = oid == target
+            border = "#0f9f8f" if is_target else "#d5e0e9"
+            bg = "linear-gradient(145deg,#ffffff,#e9f7f5)" if is_target else "linear-gradient(145deg,#ffffff,#f3f7fb)"
+            st.markdown(f'''<div style="min-height:108px;background:{bg};border:1.5px solid {border};border-radius:15px 15px 7px 7px;padding:12px 10px 5px;text-align:center;box-shadow:0 4px 12px rgba(25,55,80,.06)"> <div style="font-size:30px;line-height:1.2">{emoji}</div><div style="font-size:12px;font-weight:900;color:#173b5b;margin-top:5px">{html.escape(label)}</div><div style="font-size:10px;color:#718096;min-height:26px;margin-top:3px">{html.escape(desc)}</div></div>''', unsafe_allow_html=True)
+            if st.button(f"Select {label}", key=f"{state_key}_bench_{idx}_{oid}", use_container_width=True):
+                clicked = oid
+    if lab_name == "Gram staining":
+        purple = "#7046a8" if idx >= 4 else "#c8cbd2"
+        pink = "#e879a5" if idx >= 7 else ("#d7d9df" if idx >= 6 else "#c8cbd2")
+        rods = "".join(f'<rect x="{380+(i%4)*34}" y="{116+(i//4)*28}" width="23" height="9" rx="5" transform="rotate({(-18+i*9)%35-17} {391+(i%4)*34} {120+(i//4)*28})" fill="{pink}"/>' for i in range(8))
+        cocci = "".join(f'<circle cx="{95+(i%5)*25}" cy="{112+(i//5)*25}" r="8" fill="{purple}"/>' for i in range(10))
+        specimen_visual = f"""<svg viewBox="0 0 620 205" style="width:100%;max-height:205px;background:linear-gradient(135deg,#f8fbff,#edf4fa);border:1px solid #d9e4ee;border-radius:14px"><rect x="28" y="28" width="564" height="130" rx="20" fill="#dce8f1" stroke="#9bb2c4" stroke-width="4"/><rect x="42" y="40" width="536" height="106" rx="14" fill="#fff"/><g>{cocci}</g><g>{rods}</g><text x="150" y="185" font-size="12" fill="#4b5563" text-anchor="middle" font-weight="700">Gram-positive cocci</text><text x="465" y="185" font-size="12" fill="#4b5563" text-anchor="middle" font-weight="700">Gram-negative rods</text></svg>"""
+    else:
+        progress_width = int((idx / 10) * 100)
+        specimen_visual = f"""<div style="height:112px;border:1px solid #d9e4ee;border-radius:14px;background:linear-gradient(135deg,#f8fbff,#edf4fa);display:flex;align-items:center;justify-content:center;gap:12px;padding:14px"><div style="font-size:38px">🧪</div><div style="flex:1"><div style="font-size:12px;font-weight:850;color:#23445f">SIMULATION STATE</div><div style="height:12px;background:#dbe7ef;border-radius:20px;margin-top:10px;overflow:hidden"><div style="height:100%;width:{progress_width}%;background:linear-gradient(90deg,#0f9f8f,#38bdf8,#818cf8);border-radius:20px;transition:width .5s"></div></div><div style="font-size:11px;color:#64748b;margin-top:7px">{idx} of 10 actions completed</div></div></div>"""
+    st.markdown(f'''<div style="background:#fff;border:1px solid #dbe5ed;border-left:5px solid #0f9f8f;border-radius:12px;padding:12px 15px;margin-top:8px"> <div style="font-size:10px;font-weight:900;letter-spacing:.12em;color:#0f766e">SPECIMEN / RESULT MONITOR</div> <div style="font-size:17px;font-weight:850;color:#173b5b;margin-top:4px">{html.escape(result if idx else 'Teaching specimen ready')}</div> {specimen_visual} <div style="font-size:12px;color:#64748b;margin-top:4px">The specimen display updates after a correct selection. The highlighted outline identifies the current target; all other equipment remains available.</div> </div>''', unsafe_allow_html=True)
+    return clicked
+
 def render_morphology_reference_atlas(organism_names=None):
     selected=[x for x in MORPHOLOGY_REFERENCE_ATLAS if organism_names is None or x["organism"] in organism_names]
     st.caption(f"{len(selected)} curated teaching images currently listed for this pathway. These are visual references, not a validated diagnostic training set.")
@@ -2511,10 +2620,8 @@ elif page == "Virtual Laboratory":
     st.write(lab["intro"])
 
     st.markdown("### Your practical workspace")
-    st.caption("The illustrated bench shows the equipment and specimen for this experiment. Use the decision cards underneath to select the correct item or action. The scene updates as you progress.")
+    st.caption("Every apparatus item is displayed on the workbench. Select the correct physical component for the current checkpoint; incorrect selections do not advance the practical.")
     preview_idx = int(st.session_state.get(key+"_index", 0))
-    bench_html = _interactive_bench_html(lab_name, preview_idx)
-    components.html(bench_html, height=760, scrolling=True)
 
     if st.session_state.get(key + "_done"):
         records = st.session_state.get(key + "_records", {})
@@ -2556,8 +2663,8 @@ elif page == "Virtual Laboratory":
                     f"When reviewing the experiment, check that the decision is consistent with the stated objective and that its limitations are respected. {importance}"
                 )
                 selected = record.get("selected", "Not answered")
-                if selected == stage:
-                    st.success("Your decision: correct")
+                if record.get("correct"):
+                    st.success("Your apparatus selection: correct")
                 else:
                     st.error("Your decision: incorrect")
                     st.markdown(f"**Your choice:** {selected}")
@@ -2584,32 +2691,29 @@ elif page == "Virtual Laboratory":
             st.markdown("#### Your task")
             st.write(lab.get("challenges", [])[idx] if lab.get("challenges") else "Choose the best next decision for this stage of the simulated workflow.")
             st.markdown("<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px'><span style='background:#e0f2fe;color:#075985;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:850'>01 · SELECT</span><span style='background:#dcfce7;color:#166534;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:850'>02 · SEE THE RESULT</span><span style='background:#fef3c7;color:#92400e;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:850'>03 · TRY AGAIN IF WRONG</span></div>", unsafe_allow_html=True)
-            st.caption("The apparatus remains visible above. Choose the action that belongs at this stage; the correct sequence is not revealed until completion.")
-
             feedback_key = key + "_feedback"
             if st.session_state.get(feedback_key):
                 st.error(st.session_state[feedback_key])
-            display_choices = st.session_state[shuffle_key][str(idx)]
-            st.markdown("**Choose your action**")
-            st.markdown("<style>div[data-testid='stButton']>button{min-height:68px!important;border-radius:16px!important;border:1px solid #cbdbea!important;background:linear-gradient(145deg,#ffffff,#f0f6fb)!important;color:#173b5b!important;font-weight:800!important;box-shadow:0 5px 14px rgba(23,59,91,.07)!important;white-space:normal!important}div[data-testid='stButton']>button:hover{background:linear-gradient(145deg,#eaf6ff,#e1f3f2)!important;border-color:#2996b7!important;transform:translateY(-2px)!important;box-shadow:0 9px 20px rgba(23,95,130,.13)!important}</style>", unsafe_allow_html=True)
-            option_cols = st.columns(min(len(display_choices), 4))
-            for choice_index, choice in enumerate(display_choices):
-                with option_cols[choice_index % len(option_cols)]:
-                    if st.button(choice, key=key+f"_option_{idx}_{choice_index}", use_container_width=True):
-                        if choice != stage:
-                            mistake_key = key + "_mistakes"
-                            st.session_state[mistake_key] = int(st.session_state.get(mistake_key, 0)) + 1
-                            st.session_state[feedback_key] = "Not quite. That choice does not match the current stage. Recheck the task and the apparatus shown above, then try again. Your progress is unchanged."
-                            st.rerun()
-                        else:
-                            st.session_state.pop(feedback_key, None)
-                            records[str(idx)] = {"selected": choice, "correct": True}
-                            st.session_state[key+"_records"] = records
-                            if idx + 1 >= total:
-                                st.session_state[key+"_done"] = True
-                            else:
-                                st.session_state[key+"_index"] = idx + 1
-                            st.rerun()
+            selected_object = render_practical_workbench(lab_name, idx, key)
+            if selected_object:
+                cfg = WORKBENCH_CONFIG.get(lab_name, {})
+                expected_object = cfg.get("targets", [None] * total)[idx]
+                selected_label = next((obj[2] for obj in cfg.get("objects", []) if obj[0] == selected_object), selected_object)
+                expected_label = next((obj[2] for obj in cfg.get("objects", []) if obj[0] == expected_object), expected_object)
+                if selected_object != expected_object:
+                    mistake_key = key + "_mistakes"
+                    st.session_state[mistake_key] = int(st.session_state.get(mistake_key, 0)) + 1
+                    st.session_state[feedback_key] = f"Not this component for the current checkpoint. You selected {selected_label}. Review the task and choose the component that performs this stage. Your progress has not changed."
+                    st.rerun()
+                else:
+                    st.session_state.pop(feedback_key, None)
+                    records[str(idx)] = {"selected": expected_label, "correct": True}
+                    st.session_state[key+"_records"] = records
+                    if idx + 1 >= total:
+                        st.session_state[key+"_done"] = True
+                    else:
+                        st.session_state[key+"_index"] = idx + 1
+                    st.rerun()
         st.caption("Choose the best action at each checkpoint. The correct sequence and detailed teaching explanations remain hidden until all steps are completed.")
 
     st.divider()
