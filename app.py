@@ -1136,8 +1136,8 @@ elif page == "Image Upload":
 # -------------------- CRYSTAL VIOLET --------------------
 elif page == "Crystal Violet Analysis":
     st.title("Crystal Violet · Biofilm Image Analysis")
-    st.write("Select the region of interest with boundary sliders. MICROSCOPE360 automatically creates a binary mask, calculates biofilm-associated staining measurements and compares the image with reference images in your private cloud dataset.")
-    st.warning("Crystal Violet estimates attached stained biomass-associated material. It does not distinguish living from dead cells, measure viable counts or directly determine biofilm thickness.")
+    st.write("Upload an image, select the specimen region and review the automatically detected Crystal Violet staining. The interface explains each result in plain language so you can present the findings without doing calculations in front of an audience.")
+    st.warning("Crystal Violet estimates attached biomass-associated material. It does not distinguish living from dead cells, measure viable counts or directly determine biofilm thickness.")
     f=st.file_uploader("Upload Crystal Violet-stained image", type=["jpg","jpeg","png","tif","tiff"], key="cv_file_updated")
     if f:
         try:
@@ -1147,45 +1147,55 @@ elif page == "Crystal Violet Analysis":
             rgb=np.asarray(original)
             hsv=np.asarray(original.convert("HSV"))
             h,sat,val=hsv[:,:,0],hsv[:,:,1],hsv[:,:,2]
-            st.subheader("1 · Image quality and ROI selection")
-            st.image(original, caption=f"{f.name} · {W:,} × {H:,} px", use_container_width=True)
+            st.subheader("1 · Image quality and specimen selection")
+            st.image(original, caption=f"{f.name} · image resolution {W:,} × {H:,} pixels", use_container_width=True)
             gray_full=np.asarray(original.convert("L"),dtype=np.uint8)
             mean_brightness=float(gray_full.mean())
             if W < 300 or H < 300:
-                st.warning("This image has relatively low pixel dimensions. Fine stained regions may not be resolved reliably.")
+                st.warning("This image has relatively low pixel resolution. Very small stained structures may not be resolved reliably.")
             if mean_brightness < 35 or mean_brightness > 235:
-                st.warning("The image is unusually dark or bright. Check illumination and exposure before interpreting the measurements.")
+                st.warning("The image appears unusually dark or bright. Check illumination and exposure before interpreting the measurements.")
             if OPENCV_AVAILABLE:
                 sharpness=float(cv2.Laplacian(gray_full,cv2.CV_64F).var())
                 if sharpness < 20:
                     st.warning("The image may be out of focus or blurred. Segmentation measurements may be unreliable.")
-                st.caption(f"Image quality checks · mean brightness: {mean_brightness:.1f}/255 · sharpness index: {sharpness:.1f} (screening indicators, not validated acceptance limits).")
-            st.caption("Move the four ROI boundaries to exclude the surrounding dish/background. The selected region is used for every measurement below.")
+            st.caption("Image-quality checks are screening indicators. They are not a validated pass/fail test.")
+            st.markdown("**Select the specimen region (ROI).** Move the boundaries to exclude the surrounding dish, empty background or labels.")
             xcol,ycol=st.columns(2)
             with xcol:
-                left,right=st.slider("Horizontal ROI boundaries (%)",0,100,(0,100),key="cv_roi_x_updated")
+                left,right=st.slider("Horizontal specimen boundaries (%)",0,100,(0,100),key="cv_roi_x_updated")
             with ycol:
-                top,bottom=st.slider("Vertical ROI boundaries (%)",0,100,(0,100),key="cv_roi_y_updated")
+                top,bottom=st.slider("Vertical specimen boundaries (%)",0,100,(0,100),key="cv_roi_y_updated")
             if right<=left or bottom<=top:
-                st.error("Set right greater than left and bottom greater than top.")
+                st.error("Please make sure the right and bottom boundaries are beyond the left and top boundaries.")
                 st.stop()
             x1,x2=int(W*left/100),max(int(W*right/100),1)
             y1,y2=int(H*top/100),max(int(H*bottom/100),1)
             roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
-            st.subheader("2 · Adjustable Crystal Violet segmentation")
-            st.caption("Adjust the violet-stain thresholds and cleanup settings. The bright magenta overlay is retained to make detected regions easy to inspect against the original image.")
+            st.subheader("2 · Physical scale calibration (recommended for area measurements)")
+            st.write("If the image contains a scale bar or was captured with a calibrated microscope/camera, enter its physical scale. This lets the app report area in SI-derived units instead of pixel area.")
+            calibrated=st.checkbox("I know the image scale",value=False,key="cv_calibrated_toggle")
+            um_per_pixel=None
+            if calibrated:
+                um_per_pixel=st.number_input("Image scale (micrometres per pixel, µm/pixel)",min_value=0.0001,max_value=10000.0,value=1.0,step=0.1,format="%.4f",key="cv_um_per_pixel")
+                st.caption("Use the scale stated by your microscope/camera software or calculate it from a visible scale bar before entering it. Do not guess this value.")
+            else:
+                st.info("No physical calibration supplied. The app will report percentage coverage and dimensionless image indices; physical area will be marked as unavailable rather than inventing an SI measurement.")
+
+            st.subheader("3 · Adjustable Crystal Violet detection")
+            st.caption("Adjust the violet-stain detection and cleanup. The bright magenta overlay is deliberately retained so you can visually verify the detected regions.")
             t1,t2,t3,t4=st.columns(4)
-            with t1: hue_low=st.slider("Hue lower bound",0,255,150,key="cv_hue_low")
-            with t2: hue_high=st.slider("Hue upper bound",0,255,245,key="cv_hue_high")
-            with t3: sat_min=st.slider("Minimum saturation",0,255,32,key="cv_sat_min")
-            with t4: val_max=st.slider("Maximum brightness",0,255,252,key="cv_val_max")
+            with t1: hue_low=st.slider("Violet colour lower threshold",0,255,150,key="cv_hue_low")
+            with t2: hue_high=st.slider("Violet colour upper threshold",0,255,245,key="cv_hue_high")
+            with t3: sat_min=st.slider("Minimum colour saturation",0,255,32,key="cv_sat_min")
+            with t4: val_max=st.slider("Maximum brightness threshold",0,255,252,key="cv_val_max")
             if hue_high < hue_low:
-                st.warning("Upper hue bound must be at least the lower hue bound.")
+                st.warning("The upper violet-colour threshold must be at least the lower threshold.")
                 st.stop()
             clean1,clean2=st.columns(2)
-            with clean1: open_iterations=st.slider("Noise removal",0,3,1,key="cv_open_iterations")
-            with clean2: close_iterations=st.slider("Small-gap closing",0,4,2,key="cv_close_iterations")
+            with clean1: open_iterations=st.slider("Remove isolated noise",0,3,1,key="cv_open_iterations")
+            with clean2: close_iterations=st.slider("Join small gaps",0,4,2,key="cv_close_iterations")
             raw_mask=(h>=hue_low)&(h<=hue_high)&(sat>=sat_min)&(val<=val_max)&roi
             mask_arr=(raw_mask.astype(np.uint8)*255)
             if OPENCV_AVAILABLE:
@@ -1198,12 +1208,12 @@ elif page == "Crystal Violet Analysis":
             # Black = detected Crystal Violet signal; white = background/outside ROI.
             bw_mask=np.where(detected,0,255).astype(np.uint8)
             overlay=rgb.copy()
-            overlay[detected]=(255,35,170)
+            overlay[detected]=(255,35,170)  # Preserve the bright magenta overlay.
             roi_pixels=int(roi.sum()); stained_pixels=int(detected.sum())
             coverage=100.0*stained_pixels/roi_pixels if roi_pixels else 0.0
             gray=np.asarray(original.convert("L"))[detected]
             mean_gray=float(gray.mean()) if gray.size else 0.0
-            # Connected-region count and fraction help describe pattern, not thickness.
+            normalized_brightness=(mean_gray/255.0) if gray.size else 0.0
             component_count=None; largest_fraction=None
             if OPENCV_AVAILABLE and stained_pixels:
                 nlab,lab,stats,_=cv2.connectedComponentsWithStats(detected.astype(np.uint8),connectivity=8)
@@ -1211,42 +1221,68 @@ elif page == "Crystal Violet Analysis":
                 component_count=len(areas)
                 largest_fraction=(max(areas)/stained_pixels) if areas else 0.0
             pattern,pattern_basis=infer_biofilm_pattern(coverage,component_count,largest_fraction)
-            st.subheader("3 · Automatic mask and visual quality check")
+            st.subheader("4 · Segmentation review — original, binary mask and magenta overlay")
             a,b,c=st.columns(3)
-            a.image(original.crop((x1,y1,x2,y2)),caption="Selected ROI",use_container_width=True)
+            a.image(original.crop((x1,y1,x2,y2)),caption="Selected specimen region",use_container_width=True)
             b.image(Image.fromarray(bw_mask,mode="L"),caption="Binary mask · black = detected stain",use_container_width=True)
-            c.image(Image.fromarray(overlay),caption="Overlay · magenta = detected stain",use_container_width=True)
+            c.image(Image.fromarray(overlay),caption="Magenta overlay · magenta = detected stain",use_container_width=True)
+            st.caption("Check that the magenta regions follow the visible violet staining. If not, adjust the colour thresholds or ROI before saving the analysis.")
 
-            st.subheader("4 · Core biofilm measurements")
-            relative_darkness=max(0.0,255.0-mean_gray) if gray.size else 0.0
-            m1,m2,m3,m4,m5=st.columns(5)
-            m1.metric("Stained-area coverage",f"{coverage:.2f}%")
-            m2.metric("Stained area",f"{stained_pixels:,} px")
-            m3.metric("ROI area",f"{roi_pixels:,} px")
-            m4.metric("Mean stained intensity",f"{mean_gray:.1f}/255")
-            m5.metric("Relative darkness index",f"{relative_darkness:.1f}/255")
-            st.caption("Relative darkness is an image-derived descriptive index only. It is not spectrophotometric absorbance, biomass concentration or a viability measurement.")
-            st.markdown(f"**Detected biofilm-associated staining pattern: {pattern}**")
-            st.write(pattern_basis)
-            st.caption("Pattern labels are image-derived descriptive categories based on stained-area coverage and connected regions. They are not validated biofilm architecture or thickness classifications.")
-            measurements=pd.DataFrame([
-                ("Image width",W,"pixels"),("Image height",H,"pixels"),("ROI area",roi_pixels,"pixels"),
-                ("Detected stained area",stained_pixels,"pixels"),("Background area within ROI",max(0,roi_pixels-stained_pixels),"pixels"),
-                ("Stained-area coverage",round(coverage,3),"%"),("Mean stained grayscale intensity",round(mean_gray,3),"0–255"),
-                ("Relative darkness index",round(relative_darkness,3),"image-derived 0–255"),
-                ("Detected connected regions",component_count if component_count is not None else "OpenCV unavailable","count"),
-                ("Pattern category",pattern,"descriptive")],columns=["Measurement","Value","Unit"])
+            st.subheader("5 · Results explained in plain language")
+            m1,m2,m3=st.columns(3)
+            m1.metric("Biofilm-associated staining coverage",f"{coverage:.1f}%")
+            m1.caption("Meaning: the share of the selected specimen region classified as violet-stained. Purpose: compare how much of the surface is covered under consistent imaging conditions.")
+            if calibrated:
+                metres_per_pixel=float(um_per_pixel)*1e-6
+                roi_area_m2=roi_pixels*(metres_per_pixel**2)
+                stained_area_m2=stained_pixels*(metres_per_pixel**2)
+                roi_area_mm2=roi_area_m2*1e6
+                stained_area_mm2=stained_area_m2*1e6
+                m2.metric("Detected stained area",f"{stained_area_mm2:.4g} mm²")
+                m2.caption("Meaning: estimated physical area occupied by detected stain. Purpose: compare specimen area when the image has a valid physical scale.")
+                m3.metric("Selected specimen area",f"{roi_area_mm2:.4g} mm²")
+                m3.caption("Meaning: total calibrated area analysed. Purpose: provide the denominator for interpreting stained coverage.")
+            else:
+                roi_area_m2=None; stained_area_m2=None
+                m2.metric("Detected stained area","Not calibrated")
+                m2.caption("Meaning: physical area cannot be calculated without a scale. Purpose: prevents pixel counts being mistaken for real-world area.")
+                m3.metric("Selected specimen area","Not calibrated")
+                m3.caption("Meaning: physical area cannot be calculated without a scale. Purpose: prevents unsupported area claims.")
+            m4,m5=st.columns(2)
+            m4.metric("Normalized stained-region brightness",f"{normalized_brightness:.3f}")
+            m4.caption("Meaning: average grayscale brightness scaled from 0 to 1 (dimensionless). Purpose: describe image darkness/brightness under standardized lighting; it is not absorbance or biomass concentration.")
+            m5.metric("Separate stained regions",str(component_count) if component_count is not None else "Unavailable")
+            m5.caption("Meaning: number of separated detected regions (a count). Purpose: describe whether staining is continuous or fragmented; it is not a measure of biofilm thickness.")
+            st.markdown(f"**Image-derived staining pattern: {pattern}**")
+            st.write(f"**What this means:** {pattern_basis}. This is a descriptive pattern from the uploaded 2D image, not a validated classification of biofilm architecture.")
+
+            measurement_rows=[
+                ("Stained-area coverage",round(coverage,2),"% (dimensionless ratio)","Proportion of selected specimen area detected as violet staining.","Compare surface coverage between consistently acquired images."),
+                ("Normalized stained-region brightness",round(normalized_brightness,4),"dimensionless (0–1)","Average grayscale brightness of detected stain, normalized to a 0–1 scale.","Describe image appearance only; not a chemical absorbance or biomass concentration."),
+                ("Separate stained regions",component_count if component_count is not None else "Unavailable","count","Number of detected connected stained regions.","Describe fragmentation or clustering in the 2D image."),
+                ("Staining pattern",pattern,"descriptive category",pattern_basis,"Provide a concise visual description for research records.")]
+            if calibrated:
+                measurement_rows.extend([
+                    ("Detected stained area",round(stained_area_mm2,6),"mm²","Physical area of detected stained pixels using the supplied calibration.","Compare stained surface area across calibrated images."),
+                    ("Selected specimen area",round(roi_area_mm2,6),"mm²","Physical area of the selected analysis region.","Define the total analysed specimen area."),
+                    ("Image scale",round(float(um_per_pixel),6),"µm/pixel","Physical length represented by one image pixel.","Convert image area into SI-derived physical area units.")])
+            else:
+                measurement_rows.append(("Physical area","Not available","requires calibration","No physical scale was supplied.","Add a verified microscope/camera scale to calculate area in mm²."))
+            measurements=pd.DataFrame(measurement_rows,columns=["Result","Value","Unit","Meaning","Purpose"])
             st.dataframe(measurements,use_container_width=True,hide_index=True)
+            st.info("For a scientific comparison, use the same stain protocol, washing, illumination, magnification, camera settings and ROI rules for every sample. Crystal Violet measures total attached stained material, not cell viability.")
 
-            st.subheader("5 · Private cloud reference comparison")
-            st.caption("The app compares the uploaded image with cloud references explicitly identified as Crystal Violet-stained by their folder/file name or classification metadata. Confocal and other biofilm microscopy images are excluded so unlike imaging methods are not presented as equivalent references. This is a non-AI visual comparison, not a trained model or validated biofilm classification.")
-            if st.button("Compare with cloud biofilm references",type="primary",key="cv_cloud_compare_updated"):
+            st.subheader("6 · Private cloud reference comparison")
+            st.caption("This compares image features with cloud images explicitly labelled as Crystal Violet references. It is a visual similarity aid, not a trained or validated biofilm classifier.")
+            if st.button("Compare with cloud Crystal Violet references",type="primary",key="cv_cloud_compare_updated"):
                 with st.spinner("Comparing with selected cloud reference images…"):
                     matches=compare_with_cloud_image(image_bytes(original.crop((x1,y1,x2,y2))),"crystal_violet")
                 if matches:
                     top=matches[:12]
                     mean_similarity=float(np.mean([x["similarity"] for x in top]))*100
-                    st.metric("Mean similarity of closest cloud references",f"{mean_similarity:.1f}%")
+                    st.metric("Average visual similarity to closest references",f"{mean_similarity:.1f}%")
+                    st.caption("Meaning: similarity of image-feature patterns, not probability of biofilm identity. Purpose: exploratory comparison with similarly labelled reference images.")
+                    st.markdown(f"**Your image pattern:** {pattern}")
                     ref_coverages=[float(np.asarray(item.get("features",[0]))[0])*100 for item in top if item.get("features")]
                     if ref_coverages:
                         ref_pattern_counts={}
@@ -1254,26 +1290,22 @@ elif page == "Crystal Violet Analysis":
                             ref_pattern,_=infer_biofilm_pattern(ref_cov)
                             ref_pattern_counts[ref_pattern]=ref_pattern_counts.get(ref_pattern,0)+1
                         common_pattern=max(ref_pattern_counts.items(),key=lambda z:z[1])[0]
-                        st.markdown(f"**Your image pattern:** {pattern}")
-                        st.markdown(f"**Most frequent pattern among closest cloud references:** {common_pattern}")
-                        st.write(f"Closest reference images show an average violet-stained pixel fraction of {np.mean(ref_coverages):.1f}%. Your image's own measured coverage is {coverage:.1f}%. These are descriptive image comparisons, not a validated biofilm classification.")
-                    else:
-                        st.markdown(f"**Your image pattern:** {pattern}")
-                    st.caption(f"Reference images compared: {len(matches)} · The app does not display a gallery of matched filenames.")
+                        st.write(f"Most frequent descriptive pattern among the closest reference images: **{common_pattern}**. Reference coverage average: {np.mean(ref_coverages):.1f}%.")
+                    st.caption(f"Reference images compared: {len(matches)} images.")
                 else:
-                    st.warning("No cloud images are currently identifiable as Crystal Violet-stained references. Your cloud biofilm/confocal datasets are present, but they cannot scientifically substitute for Crystal Violet images. Add a clearly labelled Crystal Violet reference folder or include a Crystal Violet stain/modality field in the classification CSV; then refresh the app cache.")
+                    st.warning("No cloud images are currently identifiable as Crystal Violet-stained references. Confocal and other biofilm microscopy images are not treated as equivalent Crystal Violet references.")
 
-            st.subheader("6 · Save research result")
+            st.subheader("7 · Save research result")
             sid=st.selectbox("Link to research sample",sample_options(),key="cv_sample_link_updated")
             note=st.text_input("Research notes (optional)",key="cv_notes_updated")
             if st.button("Save Crystal Violet analysis",key="cv_save_updated"):
                 sample=rows("SELECT organism,treatment_group FROM samples WHERE sample_id=?",(sid,))[0] if sid!="Not linked" else {}
                 digest=hashlib.sha256(raw).hexdigest()
-                execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_gray,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,val_max,mean_gray,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
+                execute("""INSERT INTO analyses (sample_id,filename,image_hash,analysis_date,organism,treatment_group,roi_label,image_width,image_height,roi_pixels,stained_pixels,background_pixels,coverage,hue_low,hue_high,min_saturation,max_value,mean_gray,um_per_pixel,roi_area_um2,stained_area_um2,notes,original_blob,mask_blob,overlay_blob) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (None if sid=="Not linked" else sid,f.name,digest,str(date.today()),sample.get("organism","Not specified"),sample.get("treatment_group","Unassigned"),f"Slider ROI x={left}-{right}%, y={top}-{bottom}%",W,H,roi_pixels,stained_pixels,roi_pixels-stained_pixels,coverage,hue_low,hue_high,sat_min,val_max,mean_gray,float(um_per_pixel) if calibrated else None,(roi_area_m2*1e12) if calibrated else None,(stained_area_m2*1e12) if calibrated else None,note,raw,image_bytes(Image.fromarray(bw_mask,mode="L")),image_bytes(Image.fromarray(overlay))))
                 st.success("Crystal Violet analysis saved to Research Results.")
             d1,d2,d3=st.columns(3)
-            d1.download_button("Download measurements CSV",csv_download(measurements),"MICROSCOPE360_CV_measurements.csv","text/csv")
+            d1.download_button("Download explained results (CSV)",csv_download(measurements),"MICROSCOPE360_CV_explained_results.csv","text/csv")
             d2.download_button("Download black-and-white mask",image_bytes(Image.fromarray(bw_mask,mode="L")),"MICROSCOPE360_CV_mask.png","image/png")
             d3.download_button("Download magenta overlay",image_bytes(Image.fromarray(overlay)),"MICROSCOPE360_CV_magenta_overlay.png","image/png")
         except Exception as exc:
@@ -1455,11 +1487,17 @@ elif page == "Treatment Database":
 # -------------------- RESULTS --------------------
 elif page == "Research Results":
     st.title("Research Results & Comparison Dashboard")
-    adf = df_query("""SELECT id AS 'Analysis ID',sample_id AS 'Sample ID',filename AS Image,analysis_date AS Date, organism AS Organism,treatment_group AS 'Treatment group',coverage AS 'Stained coverage (%)', stained_pixels AS 'Stained pixels',roi_pixels AS 'ROI pixels',um_per_pixel AS 'µm per pixel', roi_area_um2 AS 'ROI area (µm²)',stained_area_um2 AS 'Stained area (µm²)',roi_label AS ROI FROM analyses ORDER BY id DESC""")
+    adf = df_query("""SELECT id AS 'Analysis ID',sample_id AS 'Sample ID',filename AS Image,analysis_date AS Date, organism AS Organism,treatment_group AS 'Treatment group',coverage AS 'Stained coverage (%)',um_per_pixel AS 'Image scale (µm/pixel)',roi_area_um2 AS 'ROI area (µm²)',stained_area_um2 AS 'Stained area (µm²)',roi_label AS ROI FROM analyses ORDER BY id DESC""")
+    if not adf.empty:
+        adf["ROI area (mm²)"] = pd.to_numeric(adf["ROI area (µm²)"],errors="coerce") / 1_000_000
+        adf["Stained area (mm²)"] = pd.to_numeric(adf["Stained area (µm²)"],errors="coerce") / 1_000_000
+        adf["Area calibration"] = np.where(pd.to_numeric(adf["Image scale (µm/pixel)"],errors="coerce").notna(),"Calibrated","Not calibrated")
+        adf = adf.drop(columns=["ROI area (µm²)","Stained area (µm²)","Image scale (µm/pixel)"])
     if adf.empty:
         st.info("No saved analyses yet. Complete a Crystal Violet analysis and choose 'Save analysis to Research Results'.")
     else:
         st.subheader("All saved image analyses")
+        st.caption("Stained coverage is a dimensionless percentage. Physical areas are displayed in mm² only when the image was calibrated; otherwise they remain blank and are marked not calibrated.")
         st.dataframe(adf,use_container_width=True,hide_index=True)
         st.download_button("Download all analysis results CSV",csv_download(adf),"BIOFILM360PZ_all_results.csv","text/csv")
         filtered = adf.copy()
@@ -1470,6 +1508,7 @@ elif page == "Research Results":
         filtered = filtered.dropna(subset=["Stained coverage (%)"])
         if not filtered.empty:
             st.subheader("Ready-made comparison graphs")
+            st.caption("Meaning: the mean is the average image coverage within each group; standard deviation (SD) describes spread between images; image count is the number of records. Purpose: let the app summarize group patterns automatically so you do not need to calculate them during a presentation.")
             summary = filtered.groupby("Treatment group")["Stained coverage (%)"].agg(["mean","std","count"]).reset_index()
             summary = summary.rename(columns={"mean":"Mean coverage (%)","std":"SD (%)","count":"Number of images"})
             st.dataframe(summary,use_container_width=True,hide_index=True)
@@ -1596,11 +1635,18 @@ elif page == "AI Laboratory":
                         execute("INSERT OR REPLACE INTO ai_models(task,model_file,metrics_json,class_names,model_blob,trained_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)",
                                 (task, model_filename, json.dumps(metrics), json.dumps(model.classes_.tolist()), model_blob))
                         st.success("Model trained and saved.")
-                        st.metric("Hold-out accuracy", f"{acc:.1%}")
-                        st.write(f"Training images: {len(y_train)} · Test images: {len(y_test)} · Labels: {', '.join(model.classes_)}")
+                        st.metric("Correct classification rate on this test split", f"{acc:.1%}")
+                        st.caption("Meaning: proportion of held-out test images assigned the correct label. Unit: percent (dimensionless). Purpose: a first estimate of model performance on images it did not train on; it is not proof of clinical accuracy.")
+                        st.write(f"Training set: {len(y_train):,} images · Test set: {len(y_test):,} images · Classes: {len(model.classes_)}")
+                        st.caption("Purpose of the confusion matrix: show which labels the model tends to confuse. Each cell is an image count, not a physical measurement.")
                         st.dataframe(pd.DataFrame(cm, index=model.classes_, columns=model.classes_), use_container_width=True)
-                        st.json(report)
-                        st.caption("A high score on this small random split does not prove generalisation. Test later on images from separate experiments, days, cultures and imaging sessions.")
+                        report_rows=[]
+                        for label_name in model.classes_:
+                            item=report.get(str(label_name),{})
+                            report_rows.append({"Class":str(label_name),"Precision (%)":round(100*item.get("precision",0),1),"Recall (%)":round(100*item.get("recall",0),1),"F1 score (%)":round(100*item.get("f1-score",0),1),"Test images (count)":int(item.get("support",0))})
+                        st.dataframe(pd.DataFrame(report_rows),use_container_width=True,hide_index=True)
+                        st.caption("Precision = how often predictions for a class were correct. Recall = how many true examples of that class were found. F1 = a combined balance of precision and recall. All three are dimensionless percentages; support is an image count.")
+                        st.caption("A high score on this small random split does not prove generalisation. Final validation should use images from separate experiments, days, cultures and imaging sessions.")
         model, meta = load_ai_model(task)
         if meta:
             st.subheader("Saved model status")
@@ -1703,7 +1749,14 @@ elif page == "AI Laboratory":
                                     ("AI Biofilm Segmentation",fname,json.dumps(metrics),json.dumps(["background","biofilm"]),blob))
                             (MODEL_DIR/fname).write_bytes(blob)
                             st.success("Segmentation model trained and saved.")
-                            st.json(metrics)
+                            st.dataframe(pd.DataFrame([
+                                {"Metric":"Pixel accuracy","Value":f"{metrics['pixel_accuracy']*100:.1f}%","Meaning":"Share of sampled test pixels classified correctly.","Purpose":"Overall segmentation agreement; can look high when background dominates."},
+                                {"Metric":"Foreground intersection-over-union (IoU)","Value":f"{metrics['foreground_iou']*100:.1f}%","Meaning":"Overlap between predicted and reference biofilm masks relative to their combined area.","Purpose":"Assess how closely the predicted stained region matches the manually annotated region."},
+                                {"Metric":"Foreground F1 score","Value":f"{metrics['foreground_f1']*100:.1f}%","Meaning":"Balance between correctly detected biofilm pixels and false detections/misses.","Purpose":"Summarise foreground detection performance."},
+                                {"Metric":"Training image–mask pairs","Value":f"{metrics['train_pairs']} pairs","Meaning":"Number of annotated pairs used for model fitting.","Purpose":"Describe the amount of training material."},
+                                {"Metric":"Test image–mask pairs","Value":f"{metrics['test_pairs']} pairs","Meaning":"Number of annotated pairs held out for evaluation.","Purpose":"Provide a basic check on unseen annotated images."}
+                            ]),use_container_width=True,hide_index=True)
+                            st.caption("Accuracy, IoU and F1 are dimensionless percentages. They are not physical quantities. The model still requires independent validation on separate biological experiments.")
                 except Exception as ex:
                     st.error(f"Segmentation training failed: {ex}")
         st.subheader("4 · Apply saved segmentation model")
@@ -1729,7 +1782,21 @@ elif page == "AI Laboratory":
                     overlay[m]=(0.65*overlay[m]+0.35*np.array([255,0,160])).astype(np.uint8)
                     st.image(mask,caption="AI mask: white = predicted biofilm",use_container_width=True)
                     st.image(overlay,caption="AI segmentation overlay",use_container_width=True)
-                    st.metric("Predicted biofilm pixel coverage",f"{100*m.mean():.2f}%")
+                    pred_coverage=100*float(m.mean())
+                    st.metric("Predicted biofilm-region coverage",f"{pred_coverage:.1f}%")
+                    st.caption("Meaning: share of the uploaded image classified as biofilm by the trained segmentation model. Unit: percent (dimensionless). Purpose: describe the predicted image coverage; it is not a physical area or a measure of viability.")
+                    ai_calibrated=st.checkbox("I know the physical image scale for this segmentation",value=False,key="ai_seg_scale_toggle")
+                    if ai_calibrated:
+                        ai_um_px=st.number_input("Image scale (µm/pixel)",min_value=0.0001,max_value=10000.0,value=1.0,step=0.1,format="%.4f",key="ai_seg_um_px")
+                        predicted_area_mm2=float(m.sum())*(float(ai_um_px)*1e-3)**2
+                        total_area_mm2=float(m.size)*(float(ai_um_px)*1e-3)**2
+                        aa,bb=st.columns(2)
+                        aa.metric("Predicted biofilm area",f"{predicted_area_mm2:.4g} mm²")
+                        aa.caption("Meaning: calibrated physical area classified as biofilm. Purpose: compare area across images acquired with the same valid calibration method.")
+                        bb.metric("Total analysed image area",f"{total_area_mm2:.4g} mm²")
+                        bb.caption("Meaning: calibrated physical area of the full image. Purpose: define the image area used for the coverage calculation.")
+                    else:
+                        st.info("Physical biofilm area is not shown because no verified image scale was supplied. This avoids presenting pixel counts as real-world SI measurements.")
                     st.download_button("Download AI mask",image_bytes(mask),"BIOFILM360PZ_AI_mask.png","image/png")
                     st.download_button("Download AI overlay",image_bytes(Image.fromarray(overlay)),"BIOFILM360PZ_AI_overlay.png","image/png")
             except Exception as ex:
@@ -1780,7 +1847,7 @@ elif page == "AI Laboratory":
                     order=np.argsort(scores)[::-1]
                     score_rows=[{"Model label":str(trained_micro_model.classes_[i]),"Model score":f"{scores[i]:.1%}"} for i in order[:5]]
                     st.dataframe(pd.DataFrame(score_rows),use_container_width=True,hide_index=True)
-                    st.caption("These are uncalibrated model scores from the saved image classifier. They are not diagnostic probabilities and may be unreliable outside its training distribution.")
+                    st.caption("Meaning: each score is the model's relative support for a candidate class. Unit: percent (dimensionless). Purpose: rank possible morphology labels for human review. Scores are not calibrated diagnostic probabilities and may be unreliable outside the training data.")
                 except Exception as model_error:
                     st.warning(f"The saved image model could not analyse this image: {model_error}")
             else:
@@ -1810,56 +1877,84 @@ elif page == "AI Laboratory":
                         probabilities = model.predict_proba(vector)[0]
                         order = np.argsort(probabilities)[::-1]
                         st.subheader("Model output")
+                        prediction_rows=[]
                         for idx in order:
-                            st.write(f"**{model.classes_[idx]}** — {probabilities[idx]:.1%}")
-                        st.caption("Confidence values are model scores, not calibrated clinical probabilities. Review the original image and confirm findings using validated laboratory methods.")
+                            prediction_rows.append({"Candidate label":str(model.classes_[idx]),"Model score":f"{probabilities[idx]*100:.1f}%"})
+                        st.dataframe(pd.DataFrame(prediction_rows),use_container_width=True,hide_index=True)
+                        st.caption("Meaning: model score is the classifier's relative support for each candidate label. Unit: percent (dimensionless). Purpose: rank candidate labels for human review. These scores are not calibrated diagnostic probabilities and must not be presented as confirmed identity.")
                 except Exception as e:
                     st.error(f"Could not analyse this image: {e}")
 
 
     with tabs[4]:
-        st.title("Biofilm Transport & Stagnation Simulation")
-        st.write("Explore a simplified two-dimensional advection–diffusion model for transport around a biofilm-like porous region.")
-        st.warning("This is an educational numerical model, not a validated fluid-dynamics solver. It does not represent a particular organism, antibiotic, probiotic, vessel geometry or measured experimental condition unless you calibrate and validate it.")
-        c1,c2,c3=st.columns(3)
-        with c1: velocity=st.slider("Flow velocity (relative units)",0.0,1.0,0.25,0.05)
-        with c2: diffusivity=st.slider("Diffusion coefficient (relative units)",0.01,0.25,0.08,0.01)
-        with c3: permeability=st.slider("Biofilm-region permeability",0.02,1.0,0.18,0.02)
-        steps=st.slider("Simulation steps",20,300,120,20)
+        st.title("Biofilm Transport Simulation")
+        st.write("Explore a simplified two-dimensional model of how a dissolved substance moves through a biofilm-like porous region. All physical input quantities use SI units or SI-derived units.")
+        st.warning("This is an educational advection–diffusion model, not a validated CFD solver or a prediction of clinical treatment response. The concentration field is relative (dimensionless), and the geometry is an idealized 2D region.")
+        p1,p2,p3=st.columns(3)
+        with p1: domain_mm=st.number_input("Model field width and height (mm)",min_value=0.2,max_value=20.0,value=2.0,step=0.2,format="%.2f")
+        with p2: velocity_mm_s=st.number_input("Flow velocity (mm/s)",min_value=0.0,max_value=10.0,value=0.001,step=0.001,format="%.4f")
+        with p3: diffusivity_um2_s=st.number_input("Diffusion coefficient (µm²/s)",min_value=1.0,max_value=100000.0,value=1000.0,step=100.0,format="%.1f")
+        q1,q2=st.columns(2)
+        with q1: permeability=st.slider("Relative biofilm permeability (dimensionless)",0.02,1.0,0.18,0.02)
+        with q2: duration_s=st.number_input("Simulated duration (s)",min_value=1.0,max_value=300.0,value=30.0,step=1.0)
+        st.caption("Meaning: flow velocity describes bulk fluid movement; diffusion coefficient describes molecular spreading; permeability is a unitless factor that reduces diffusion inside the model biofilm; simulated duration is the physical time represented.")
         sim_name=st.text_input("Simulation label", "Exploratory run")
         if st.button("Run transport simulation",type="primary"):
-            n=80; dx=1.0; dt=min(0.12,0.18/(4*diffusivity+velocity+1e-9))
-            yy,xx=np.mgrid[0:n,0:n]
-            barrier=(xx>28)&(xx<55)&(yy>18)&(yy<63)
-            local_D=np.where(barrier,diffusivity*permeability,diffusivity)
-            conc=np.zeros((n,n),dtype=np.float64)
-            for _ in range(int(steps)):
-                left=np.roll(conc,1,axis=1); right=np.roll(conc,-1,axis=1)
-                up=np.roll(conc,1,axis=0); down=np.roll(conc,-1,axis=0)
-                lap=left+right+up+down-4*conc
-                grad_x=(conc-np.roll(conc,1,axis=1))
-                conc=conc+dt*(local_D*lap-velocity*grad_x)
-                conc[:,0]=1.0; conc[:,-1]=conc[:,-2]; conc[0,:]=conc[1,:]; conc[-1,:]=conc[-2,:]
-                conc=np.clip(conc,0,1)
-            st.session_state["biofilm_sim_result"]=(conc,barrier)
-            execute("INSERT INTO simulation_runs(name,velocity,diffusivity,permeability,steps,notes) VALUES(?,?,?,?,?,?)",
-                    (sim_name,velocity,diffusivity,permeability,int(steps),"Dimensionless exploratory advection-diffusion model"))
+            n=50
+            length_m=float(domain_mm)*1e-3
+            dx=length_m/(n-1)
+            velocity_m_s=float(velocity_mm_s)*1e-3
+            diffusivity_m2_s=float(diffusivity_um2_s)*1e-12
+            # Conservative explicit time step for 2D diffusion plus upwind advection.
+            stable_dt=0.20/(4.0*diffusivity_m2_s/(dx*dx)+velocity_m_s/dx+1e-30)
+            steps=int(np.ceil(float(duration_s)/stable_dt))
+            if steps>5000:
+                st.error(f"This combination requires approximately {steps:,} calculation steps, which is above the safe interactive limit. Increase the model field size, reduce the simulated duration, or choose a smaller flow/diffusion value.")
+            else:
+                dt=float(duration_s)/max(steps,1)
+                yy,xx=np.mgrid[0:n,0:n]
+                barrier=(xx>17)&(xx<34)&(yy>11)&(yy<39)
+                local_D=np.where(barrier,diffusivity_m2_s*float(permeability),diffusivity_m2_s)
+                conc=np.zeros((n,n),dtype=np.float64)
+                for _ in range(steps):
+                    left=np.roll(conc,1,axis=1); right=np.roll(conc,-1,axis=1)
+                    up=np.roll(conc,1,axis=0); down=np.roll(conc,-1,axis=0)
+                    lap=(left+right+up+down-4*conc)/(dx*dx)
+                    grad_x=(conc-np.roll(conc,1,axis=1))/dx
+                    conc=conc+dt*(local_D*lap-velocity_m_s*grad_x)
+                    conc[:,0]=1.0; conc[:,-1]=conc[:,-2]; conc[0,:]=conc[1,:]; conc[-1,:]=conc[-2,:]
+                    conc=np.clip(conc,0,1)
+                st.session_state["biofilm_sim_result"]={"concentration":conc,"barrier":barrier,"domain_mm":float(domain_mm),"duration_s":float(duration_s),"steps":steps,"dt":dt,"velocity_mm_s":float(velocity_mm_s),"diffusivity_um2_s":float(diffusivity_um2_s),"permeability":float(permeability)}
+                execute("INSERT INTO simulation_runs(name,velocity,diffusivity,permeability,steps,notes) VALUES(?,?,?,?,?,?)",
+                        (sim_name,velocity_m_s,diffusivity_m2_s,permeability,int(steps),f"SI advection-diffusion model; duration={duration_s} s; domain={domain_mm} mm; time_step={dt:.6g} s"))
+                st.success("Simulation completed.")
         if "biofilm_sim_result" in st.session_state:
-            conc,barrier=st.session_state["biofilm_sim_result"]
+            result=st.session_state["biofilm_sim_result"]
+            conc=result["concentration"]; barrier=result["barrier"]
             import matplotlib.pyplot as plt
             fig,ax=plt.subplots(figsize=(9,4.8))
-            im=ax.imshow(conc,origin="lower",cmap="viridis",vmin=0,vmax=1)
-            ax.contour(barrier.astype(float),levels=[0.5],colors="white",linewidths=1.2)
+            extent=[0,result["domain_mm"],0,result["domain_mm"]]
+            plot=ax.imshow(conc,origin="lower",cmap="viridis",vmin=0,vmax=1,extent=extent,aspect="equal")
+            bx=np.linspace(0,result["domain_mm"],barrier.shape[1]); by=np.linspace(0,result["domain_mm"],barrier.shape[0])
+            ax.contour(bx,by,barrier.astype(float),levels=[0.5],colors="white",linewidths=1.2)
             ax.set_title("Simulated relative concentration field")
-            ax.set_xlabel("Downstream direction (grid units)"); ax.set_ylabel("Cross-flow direction (grid units)")
-            fig.colorbar(im,ax=ax,label="Relative concentration")
+            ax.set_xlabel("Distance (mm)"); ax.set_ylabel("Distance (mm)")
+            fig.colorbar(plot,ax=ax,label="Relative concentration (C/C₀; dimensionless)")
             st.pyplot(fig); plt.close(fig)
-            st.metric("Mean concentration in biofilm region",f"{conc[barrier].mean():.3f}")
-            st.metric("Mean concentration outside region",f"{conc[~barrier].mean():.3f}")
-            st.download_button("Download concentration field CSV",pd.DataFrame(conc).to_csv(index=False).encode("utf-8-sig"),"BIOFILM360PZ_transport_field.csv","text/csv")
-        simhist=df_query("SELECT id AS ID,name AS Name,velocity AS Velocity,diffusivity AS Diffusivity,permeability AS Permeability,steps AS Steps,created_at AS 'Created at' FROM simulation_runs ORDER BY id DESC")
+            biofilm_mean=float(conc[barrier].mean())
+            outside_mean=float(conc[~barrier].mean())
+            r1,r2,r3=st.columns(3)
+            r1.metric("Mean relative concentration in biofilm region",f"{biofilm_mean:.3f}")
+            r2.metric("Mean relative concentration outside biofilm",f"{outside_mean:.3f}")
+            r3.metric("Simulated time",f"{result['duration_s']:.1f} s")
+            st.caption("Meaning: relative concentration is local concentration divided by the inlet reference concentration C₀, so it has no physical unit. Purpose: compare spatial access and transport patterns within this idealized model, not the actual drug concentration in a patient or culture.")
+            st.write(f"**Model conditions:** flow velocity {result['velocity_mm_s']:.4g} mm/s; diffusion coefficient {result['diffusivity_um2_s']:.4g} µm²/s; relative permeability {result['permeability']:.2f}; {result['steps']:,} numerical steps.")
+            export=pd.DataFrame(conc)
+            st.download_button("Download relative concentration field (CSV)",export.to_csv(index=False).encode("utf-8-sig"),"MICROSCOPE360_transport_relative_concentration.csv","text/csv")
+        simhist=df_query("SELECT id AS ID,name AS Name,CASE WHEN notes LIKE '%Dimensionless%' THEN printf('%.4g (legacy relative units)',velocity) ELSE printf('%.4g m/s',velocity) END AS 'Flow velocity',CASE WHEN notes LIKE '%Dimensionless%' THEN printf('%.4g (legacy relative units)',diffusivity) ELSE printf('%.4g m²/s',diffusivity) END AS 'Diffusion coefficient',permeability AS 'Relative permeability (dimensionless)',steps AS 'Calculation steps (count)',notes AS 'Model notes',created_at AS 'Created at' FROM simulation_runs ORDER BY id DESC")
         if not simhist.empty:
-            st.subheader("Saved simulation runs"); st.dataframe(simhist,use_container_width=True,hide_index=True)
+            st.subheader("Saved simulation runs")
+            st.dataframe(simhist,use_container_width=True,hide_index=True)
 
 
     with tabs[5]:
