@@ -1161,35 +1161,58 @@ elif page == "Crystal Violet Analysis":
             y1,y2=int(H*top/100),max(int(H*bottom/100),1)
             roi=np.zeros((H,W),dtype=bool); roi[y1:y2,x1:x2]=True
 
-            # Interactive scale-bar / stage-micrometer calibration.
+            # Fast two-tap calibration: tap the two ends of a scale bar on the image.
             st.subheader("2 · Image calibration")
             with st.expander("Calibrate this image for physical area measurements", expanded=False):
-                st.write("Use a visible scale bar or stage micrometer in this same image. Mark the two ends of a known distance, enter that distance in micrometres, and the app calculates the image scale.")
-                use_calibration=st.checkbox("Calibrate using a known distance in this image",value=False,key="cv_calibration_enabled")
+                st.write("For a calibrated area in mm², use a scale bar or known reference visible in this same photograph. Tap its two endpoints; no coordinate sliders are needed.")
+                use_calibration=st.checkbox("Calibrate this image",value=False,key="cv_calibration_enabled")
                 um_per_pixel=None
                 if use_calibration:
-                    st.caption("Adjust the four pixel coordinates so the line joins the two ends of the scale bar or known micrometer interval.")
-                    c1,c2,c3,c4=st.columns(4)
-                    with c1: cal_x1=st.slider("Point 1 · X (px)",0,max(W-1,0),int(W*0.1),key="cv_cal_x1")
-                    with c2: cal_y1=st.slider("Point 1 · Y (px)",0,max(H-1,0),int(H*0.5),key="cv_cal_y1")
-                    with c3: cal_x2=st.slider("Point 2 · X (px)",0,max(W-1,0),int(W*0.9),key="cv_cal_x2")
-                    with c4: cal_y2=st.slider("Point 2 · Y (px)",0,max(H-1,0),int(H*0.5),key="cv_cal_y2")
-                    known_distance_um=st.number_input("Known distance between the two points (µm)",min_value=0.001,max_value=1000000.0,value=100.0,step=1.0,key="cv_known_distance_um")
-                    pixel_distance=float(np.hypot(cal_x2-cal_x1,cal_y2-cal_y1))
-                    if pixel_distance<=0:
-                        st.error("The two calibration points must be different.")
-                    else:
-                        um_per_pixel=float(known_distance_um)/pixel_distance
-                        preview=original.copy()
-                        from PIL import ImageDraw
-                        draw=ImageDraw.Draw(preview)
-                        draw.line((cal_x1,cal_y1,cal_x2,cal_y2),fill=(255,0,255),width=max(2,W//500))
-                        r=max(4,W//250)
-                        for px,py in ((cal_x1,cal_y1),(cal_x2,cal_y2)):
-                            draw.ellipse((px-r,py-r,px+r,py+r),fill=(255,255,0),outline=(0,0,0),width=2)
-                        st.image(preview,caption="Calibration preview · magenta line should span the known scale",use_container_width=True)
-                        st.success(f"Calculated image scale: {um_per_pixel:.6g} µm/pixel · {pixel_distance:.2f} pixels represent {known_distance_um:g} µm")
-                        st.caption("Calibration is valid only for this image and the same magnification, camera adapter, resolution and crop. Recalibrate if any of these change.")
+                    known_distance_um=st.number_input("Known distance between the endpoints (µm)",min_value=0.001,max_value=1000000.0,value=100.0,step=1.0,key="cv_known_distance_um")
+                    if st.session_state.get("cv_cal_points_image") != (f.name, W, H):
+                        st.session_state.cv_cal_points=[]
+                        st.session_state.cv_cal_points_image=(f.name,W,H)
+                    if "cv_cal_points" not in st.session_state:
+                        st.session_state.cv_cal_points=[]
+                    points=st.session_state.cv_cal_points
+                    if len(points)<2:
+                        st.caption("Tap the first endpoint, then tap the second endpoint directly on the image below.")
+                    try:
+                        from streamlit_image_coordinates import streamlit_image_coordinates
+                        display_w=min(850,W)
+                        display_h=max(1,int(H*display_w/W))
+                        click_image=original.resize((display_w,display_h))
+                        click=streamlit_image_coordinates(click_image,key=f"cv_cal_click_{len(points)}_{len(points) and points[-1][0]}",width=display_w)
+                        if click is not None and len(points)<2:
+                            new_point=(int(round(click["x"]*W/display_w)),int(round(click["y"]*H/display_h)))
+                            if not points or new_point != points[-1]:
+                                st.session_state.cv_cal_points=points+[new_point]
+                                st.rerun()
+                    except ImportError:
+                        st.error("Tap-to-calibrate component is missing. Add streamlit-image-coordinates to requirements.txt and redeploy.")
+                    points=st.session_state.get("cv_cal_points",[])
+                    if points:
+                        st.caption(f"Point 1 selected: X={points[0][0]} px, Y={points[0][1]} px" + (f" · Point 2 selected: X={points[1][0]} px, Y={points[1][1]} px" if len(points)>1 else ""))
+                    if len(points)==2:
+                        cal_x1,cal_y1=points[0]
+                        cal_x2,cal_y2=points[1]
+                        pixel_distance=float(np.hypot(cal_x2-cal_x1,cal_y2-cal_y1))
+                        if pixel_distance<=0:
+                            st.error("Choose two different points.")
+                        else:
+                            um_per_pixel=float(known_distance_um)/pixel_distance
+                            from PIL import ImageDraw
+                            preview=original.copy(); draw=ImageDraw.Draw(preview)
+                            draw.line((cal_x1,cal_y1,cal_x2,cal_y2),fill=(255,0,255),width=max(3,W//350))
+                            r=max(6,W//180)
+                            for px,py in points:
+                                draw.ellipse((px-r,py-r,px+r,py+r),fill=(255,255,0),outline=(0,0,0),width=2)
+                            st.image(preview,caption="Check that the magenta line spans the reference distance",use_container_width=True)
+                            st.success(f"Scale: {um_per_pixel:.6g} µm/pixel")
+                            st.caption("This calibration applies only to this photograph and its current crop/scale. Recalibrate if camera distance, zoom or cropping changes.")
+                    if st.button("Reset calibration points",key="cv_cal_reset_points"):
+                        st.session_state.cv_cal_points=[]
+                        st.rerun()
                 else:
                     st.info("Without calibration, coverage (%) and pixel-based measurements remain available; physical areas will not be reported.")
 
@@ -1259,16 +1282,20 @@ elif page == "Crystal Violet Analysis":
             st.write(pattern_basis)
             st.caption("Pattern labels are descriptive image-derived categories based on stained-area coverage and connected regions; they are not validated biofilm architecture or thickness classifications.")
             measurements=pd.DataFrame([
-                ("Image width",W,"pixels"),("Image height",H,"pixels"),("ROI area",roi_pixels,"pixels"),
-                ("Detected stained area",stained_pixels,"pixels"),("Background area within ROI",max(0,roi_pixels-stained_pixels),"pixels"),
-                ("Stained-area coverage",round(coverage,3),"%"),("Mean stained grayscale intensity",round(mean_gray,3),"0–255"),
-                ("Normalized stained-region brightness",round(normalized_brightness,4),"dimensionless (0–1)"),
-                ("Detected connected regions",component_count if component_count is not None else "OpenCV unavailable","count"),
-                ("Pattern category",pattern,"descriptive")],columns=["Measurement","Value","Unit"])
+                ("Image width",W,"pixels","Number of pixels across the photograph."),
+                ("Image height",H,"pixels","Number of pixels from top to bottom of the photograph."),
+                ("ROI area",roi_pixels,"pixels","Total pixels inside the selected region of interest; this is the area used as the analysis denominator."),
+                ("Detected stained area",stained_pixels,"pixels","Pixels classified by the colour threshold and cleanup settings as Crystal Violet-associated stain."),
+                ("Background area within ROI",max(0,roi_pixels-stained_pixels),"pixels","Pixels inside the ROI that were not classified as stained."),
+                ("Stained-area coverage",round(coverage,3),"%","Percentage of the selected ROI classified as stained; useful for comparing staining coverage between consistently photographed samples."),
+                ("Mean stained grayscale intensity",round(mean_gray,3),"0–255","Average grayscale brightness of detected stained pixels; lower values are darker. It is an image intensity, not a direct biomass or viability measurement."),
+                ("Normalized stained-region brightness",round(normalized_brightness,4),"dimensionless (0–1)","Mean grayscale brightness divided by 255, allowing the intensity scale to be read from 0 (black) to 1 (white)."),
+                ("Detected connected regions",component_count if component_count is not None else "OpenCV unavailable","count","Number of separate connected stained areas detected after image cleanup; small regions below the noise cutoff are excluded."),
+                ("Pattern category",pattern,"descriptive","A descriptive grouping based on coverage and connected-region features; it is not a validated biofilm architecture or thickness classification.")],columns=["Measurement","Value","Unit","What this data means"])
             if um_per_pixel is not None:
-                measurements.loc[len(measurements)]=["Image scale",round(um_per_pixel,6),"µm/pixel"]
-                measurements.loc[len(measurements)]=["Detected stained area",round(stained_area_mm2,8),"mm²"]
-                measurements.loc[len(measurements)]=["ROI physical area",round(roi_area_mm2,8),"mm²"]
+                measurements.loc[len(measurements)]=["Image scale",round(um_per_pixel,6),"µm/pixel","Physical length represented by one image pixel; calculated from the two selected reference points and the entered known distance."]
+                measurements.loc[len(measurements)]=["Detected stained area",round(stained_area_mm2,8),"mm²","Estimated physical area of pixels classified as stained, using the image calibration."]
+                measurements.loc[len(measurements)]=["ROI physical area",round(roi_area_mm2,8),"mm²","Estimated physical area covered by the selected ROI, using the image calibration."]
             st.dataframe(measurements,use_container_width=True,hide_index=True)
 
             st.subheader("6 · Private cloud reference comparison")
