@@ -455,6 +455,138 @@ LABS = {
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
 MAIN_ORGANISMS = ["Staphylococcus aureus", "Escherichia coli", "Candida albicans"]
 
+# Strict study whitelist for the Microscopy & Morphology comparison pathway.
+# Other organism classes may remain in Hugging Face storage, but are never
+# indexed or compared by this module unless deliberately added here later.
+MORPHOLOGY_FOCUS_ORGANISMS = [
+    "Staphylococcus",
+    "Streptococcus",
+    "Streptococcus pneumoniae",
+    "Escherichia coli",
+    "Neisseria gonorrhoeae",
+    "Candida albicans",
+]
+
+MORPHOLOGY_CLASS_PROFILE = {
+    "Staphylococcus": "Staphylococcus aureus",
+    "Streptococcus": "Streptococcus spp.",
+    "Streptococcus pneumoniae": "Streptococcus pneumoniae",
+    "Escherichia coli": "Escherichia coli",
+    "Neisseria gonorrhoeae": "Neisseria gonorrhoeae",
+    "Candida albicans": "Candida albicans",
+}
+
+
+# Offline teaching profiles for the six organisms in the focused morphology pathway.
+# Genus-level entries are deliberately labelled as groups: species within a genus
+# can differ in virulence, disease and prevention. This is educational content,
+# not a clinical decision-support or species-confirmation system.
+MORPHOLOGY_STUDY_PROFILES = {
+ "Staphylococcus": {
+  "heading":"Staphylococcus (focus: S. aureus)", "taxon":"Bacteria · Bacillota (Firmicutes)", "genus":"Staphylococcus", "family":"Staphylococcaceae",
+  "morphology":"Gram-positive cocci, commonly in irregular grape-like clusters; may also occur singly, in pairs or short groups. Non-spore-forming; generally non-motile. Facultative anaerobes; catalase-positive genus-level laboratory clue.",
+  "characteristics":"S. aureus is commonly coagulase-positive and may produce golden colonies and beta-haemolysis, but these are not universal or sufficient alone. Many staphylococci colonise skin and anterior nares. S. aureus can produce adhesins, enzymes, toxins and biofilm; coagulase-negative species such as S. epidermidis are important device-associated organisms.",
+  "pathogenesis":["Colonisation of skin or mucosal surfaces, or entry through a break in the skin / device site.","Adherence to host tissues or implanted material using surface adhesins; biofilm may develop on devices.","Immune evasion and local tissue damage through factors such as protein A, capsule, enzymes and cytotoxins (factor repertoire varies by strain).","Invasion and spread can produce local suppuration or, in severe cases, bloodstream dissemination and metastatic infection."],
+  "diseases":"Skin and soft-tissue infections (folliculitis, boils, abscesses, impetigo, wound infection); pneumonia; bacteraemia / sepsis; endocarditis; osteomyelitis; septic arthritis; and toxin-mediated syndromes such as food poisoning, toxic shock syndrome and scalded-skin syndrome. These are especially associated with S. aureus; not all Staphylococcus species cause the same disease.",
+  "transmission":"Direct contact with colonised or infected skin, contaminated hands / equipment, wound drainage, and sometimes contaminated food (for toxin-mediated food poisoning). Asymptomatic carriage is common.",
+  "prevention":"Hand hygiene; wound covering and appropriate wound care; cleaning and sterilisation of reusable equipment; infection-control precautions for draining lesions; safe food handling; and device-care bundles. Antibiotic choice must follow susceptibility results and local guidance; antimicrobial resistance, including MRSA, is important.",
+  "diagnosis":"Gram stain is a clue only. Culture with validated identification and susceptibility testing is used as appropriate; coagulase / other biochemical tests or MALDI-TOF may assist. Do not distinguish S. aureus from other staphylococci by cluster morphology alone.",
+  "caution":"Your study label is genus-level. The clinical profile above emphasises S. aureus, but a Staphylococcus-like image cannot prove S. aureus or distinguish it from S. epidermidis and other staphylococci."
+ },
+ "Streptococcus": {
+  "heading":"Streptococcus (genus-level group)", "taxon":"Bacteria · Bacillota (Firmicutes)", "genus":"Streptococcus", "family":"Streptococcaceae",
+  "morphology":"Gram-positive cocci, classically in chains or pairs; chain length varies with species, growth and smear preparation. Non-spore-forming, generally non-motile, catalase-negative; many are facultative anaerobes or aerotolerant.",
+  "characteristics":"A diverse genus. Clinical classification may use haemolysis pattern, Lancefield group antigens (where applicable), and species-specific laboratory tests. Virulence factors differ substantially: examples include M protein and streptolysins in S. pyogenes, and capsule in several pathogenic species. Do not assume every Streptococcus species has the same disease profile.",
+  "pathogenesis":["Colonisation of a relevant mucosal surface or skin, depending on species.","Adherence to epithelial cells using surface adhesins and other binding proteins.","Evasion of host defences and local injury through species-specific factors such as capsule, M protein, enzymes or toxins.","Local infection may remain at the entry site or spread to deeper tissues / blood; immune-mediated sequelae can follow some infections."],
+  "diseases":"Species-dependent: S. pyogenes can cause pharyngitis, impetigo, cellulitis, erysipelas, scarlet fever, invasive soft-tissue disease and post-infectious rheumatic fever or glomerulonephritis. S. agalactiae can cause neonatal sepsis / meningitis and maternal infections. Other streptococci can cause dental caries, endocarditis or other infections. This genus-level label does not identify which disease profile applies.",
+  "transmission":"Varies by species: respiratory droplets / close contact, direct contact with skin lesions, maternal-to-newborn transmission during childbirth, or endogenous spread from oral / gastrointestinal flora.",
+  "prevention":"Respiratory hygiene and handwashing; avoid sharing items contaminated by respiratory secretions; prompt assessment and appropriate treatment of suspected infections; antenatal screening / intrapartum prevention for group B streptococcus according to local guidelines; dental hygiene for oral streptococci. Vaccines exist for selected species, not the genus as a whole.",
+  "diagnosis":"Culture and species / group identification are needed. Depending on the suspected species, tests may include antigen grouping, haemolysis, rapid antigen or molecular assays. Cocci in chains support a broad morphology description only.",
+  "caution":"This is a broad genus-level branch. The app must not equate generic Streptococcus with S. pyogenes or any single species. S. pneumoniae is a separate branch in your algorithm."
+ },
+ "Streptococcus pneumoniae": {
+  "heading":"Streptococcus pneumoniae (pneumococcus)", "taxon":"Bacteria · Bacillota (Firmicutes)", "genus":"Streptococcus", "family":"Streptococcaceae",
+  "morphology":"Gram-positive, lancet-shaped diplococci; may occur in short chains. Encapsulated strains often show a clear capsule halo with appropriate methods. Non-motile and non-spore-forming; alpha-haemolysis is typical on blood agar.",
+  "characteristics":"Polysaccharide capsule is a major virulence factor; numerous serotypes exist. Other factors include pneumolysin, autolysin and surface adhesins. It may colonise the nasopharynx asymptomatically, especially in children. Optochin susceptibility and bile solubility are classical laboratory clues, with modern confirmatory methods as appropriate.",
+  "pathogenesis":["Nasopharyngeal colonisation, often without symptoms.","Viral respiratory infection or impaired host defence may facilitate movement into the middle ear, sinuses or lower respiratory tract.","Capsule helps resist phagocytosis; pneumolysin and other factors contribute to inflammation and tissue injury.","Invasion into blood or across the blood–brain barrier can cause invasive disease such as bacteraemia or meningitis."],
+  "diseases":"Community-acquired pneumonia; otitis media; sinusitis; meningitis; bacteraemia and sepsis. Risk of invasive disease is higher in young children, older adults and people with certain underlying conditions or absent / impaired splenic function.",
+  "transmission":"Respiratory droplets and close contact with respiratory secretions; asymptomatic nasopharyngeal carriage contributes to spread.",
+  "prevention":"Pneumococcal vaccination according to age and risk-group schedules; hand hygiene and respiratory etiquette; reduce exposure to tobacco smoke; manage underlying risk factors. Vaccine products cover selected serotypes and do not prevent every pneumococcal infection.",
+  "diagnosis":"Appropriate specimen culture / molecular testing and validated identification. Lancet-shaped diplococci are suggestive, not confirmatory; distinguish from other Gram-positive cocci using laboratory methods.",
+  "caution":"The app keeps pneumococcus separate from generic Streptococcus as requested. A diplococcal image alone cannot confirm pneumococcus."
+ },
+ "Escherichia coli": {
+  "heading":"Escherichia coli (E. coli)", "taxon":"Bacteria · Pseudomonadota (Proteobacteria)", "genus":"Escherichia", "family":"Enterobacteriaceae",
+  "morphology":"Gram-negative short rods (bacilli), usually occurring singly; non-spore-forming. Most strains are motile by peritrichous flagella, though non-motile variants exist. Facultative anaerobe; typically oxidase-negative and lactose-fermenting, but these are laboratory characteristics rather than image features.",
+  "characteristics":"A normal member of the intestinal microbiota in humans and many animals, but some lineages carry virulence genes and cause disease. Pathotypes include diarrhoeagenic groups (for example ETEC, EPEC, EHEC/STEC, EIEC and EAEC) and extraintestinal pathogenic E. coli (ExPEC). Virulence traits vary by pathotype.",
+  "pathogenesis":["Exposure and ingestion of a pathogenic strain in contaminated food / water, or transfer of intestinal flora to an extraintestinal site.","Adherence to intestinal epithelium or urinary tract tissues using pathotype-specific adhesins / fimbriae.","Pathotype-specific mechanisms follow: enterotoxins alter intestinal secretion; Shiga toxin damages cells and vessels; attaching-and-effacing lesions disrupt epithelial function; invasive strains enter mucosal cells.","Disease results from secretory diarrhoea, inflammatory / bloody diarrhoea, urinary infection or bloodstream spread depending on strain and site."],
+  "diseases":"Urinary tract infection, pyelonephritis, bloodstream infection and neonatal meningitis (often ExPEC); diarrhoeal disease including traveller's diarrhoea, dysentery-like illness and haemorrhagic colitis depending on pathotype. Shiga-toxin-producing strains can cause haemolytic uraemic syndrome.",
+  "transmission":"Faecal–oral spread through contaminated food or water, undercooked food, unpasteurised products, contaminated produce, person-to-person spread, and cross-contamination. UTIs commonly arise from the person's own intestinal flora.",
+  "prevention":"Safe drinking water and sanitation; handwashing; cook foods thoroughly; prevent raw-to-ready-to-eat cross-contamination; wash produce; use pasteurised products; and follow food-safety advice. Avoid antibiotics / antimotility medicines for suspected STEC unless directed by a clinician because some interventions may increase complication risk.",
+  "diagnosis":"Stool, urine, blood or other specimen testing according to syndrome; culture, biochemical / mass-spectrometry identification and pathotype-specific toxin / molecular testing may be needed. Rod shape cannot distinguish pathogenic from harmless E. coli or from other Gram-negative rods.",
+  "caution":"The E. coli branch includes many strains with very different clinical behaviour. Microscopy cannot identify a pathotype or determine whether an isolate is harmless or pathogenic."
+ },
+ "Neisseria gonorrhoeae": {
+  "heading":"Neisseria gonorrhoeae (gonococcus)", "taxon":"Bacteria · Pseudomonadota (Proteobacteria)", "genus":"Neisseria", "family":"Neisseriaceae",
+  "morphology":"Gram-negative, kidney- or coffee-bean-shaped diplococci, often with adjacent flattened sides. In urethral exudate from symptomatic men they may be seen intracellularly in neutrophils; this appearance is not universally present in all specimens or populations. Non-motile and non-spore-forming; oxidase-positive.",
+  "characteristics":"Human-adapted pathogen that infects columnar epithelium of the urogenital tract, rectum, pharynx and conjunctiva. Pili and Opa proteins support attachment and variation; antigenic variation helps immune evasion. Increasing antimicrobial resistance is a major public-health concern.",
+  "pathogenesis":["Transmission during sexual contact or perinatally during delivery.","Pili and Opa proteins mediate attachment to mucosal epithelial cells; the organism can enter cells and cross / disrupt epithelial barriers.","Local inflammation recruits neutrophils; gonococci can survive aspects of host defence and vary surface antigens.","Infection may remain local, ascend in the reproductive tract, or disseminate to joints, skin and blood in a minority of cases."],
+  "diseases":"Urethritis and cervicitis; pelvic inflammatory disease, infertility and ectopic pregnancy; epididymitis; proctitis and pharyngitis; disseminated gonococcal infection (arthritis / tenosynovitis / skin lesions); and neonatal conjunctivitis. Infection can be asymptomatic, particularly at some anatomical sites.",
+  "transmission":"Sexual contact involving infected genital, rectal or pharyngeal mucosa; perinatal transmission during childbirth. Infection at one site does not rule out infection at another site.",
+  "prevention":"Consistent condom use reduces risk; regular testing based on exposure and local guidance; prompt treatment; testing and treatment of sexual partners; abstain from sexual contact until treatment guidance is met; and retesting when recommended because reinfection is common. There is no routinely used vaccine. Follow current local / national guidance because resistance patterns change.",
+  "diagnosis":"NAAT is widely used and should sample exposed anatomical sites. Culture is important when antimicrobial susceptibility testing is needed. Intracellular Gram-negative diplococci in a suitable symptomatic male urethral specimen can be strongly suggestive, but microscopy is not a reliable rule-out test and is not sufficient for all sites / populations.",
+  "caution":"A kidney-shaped diplococcus is a morphology clue, not a diagnosis of gonorrhoea. Never infer sexual history or infection status from an image. Confirm using validated testing."
+ },
+ "Candida albicans": {
+  "heading":"Candida albicans (fungus / yeast)", "taxon":"Fungi · Ascomycota", "genus":"Candida", "family":"Debaryomycetaceae",
+  "morphology":"Oval budding yeast cells; may form pseudohyphae and true hyphae depending on conditions. Gram staining may show purple-staining yeast, but it is not classified through the bacterial Gram-positive / Gram-negative decision branch. Germ-tube formation is a classical laboratory feature, not a stand-alone definitive identification.",
+  "characteristics":"Common human commensal of mucosal surfaces and gastrointestinal tract. It is polymorphic and can switch between yeast and filamentous forms. Adhesion, biofilm formation, phenotypic switching, secreted aspartyl proteases and candidalysin contribute to pathogenic potential. Colonisation does not automatically mean infection.",
+  "pathogenesis":["Colonisation of mucosal surfaces or skin, often as part of the normal microbiota.","Disruption of normal bacterial flora, altered mucosal barriers, moisture, device presence or impaired host immunity can favour overgrowth or invasion.","Adhesion and transition between yeast and hyphal forms support tissue interaction; biofilm can form on indwelling devices.","Local epithelial damage and host inflammatory responses produce mucocutaneous disease; in vulnerable patients organisms may enter blood and disseminate."],
+  "diseases":"Oropharyngeal thrush; vulvovaginal candidiasis; intertrigo and other cutaneous candidiasis; oesophagitis; and invasive candidiasis / candidemia, especially in hospitalised or immunocompromised patients and those with central venous catheters. Symptoms and risk depend on site and host.",
+  "transmission":"Most mucocutaneous disease reflects overgrowth of the person's own colonising Candida rather than acquisition from another person. Invasive infection often follows endogenous translocation or device-associated entry; healthcare transmission is possible but not the usual explanation for routine thrush.",
+  "prevention":"Good oral, skin and device care; keep skin folds dry; minimise unnecessary broad-spectrum antibiotics and invasive devices; manage diabetes and other predisposing factors; and use antifungals only when clinically indicated. There is no general vaccine. Avoid treating asymptomatic colonisation unless a specific clinical guideline indicates it.",
+  "diagnosis":"Microscopy / KOH preparation and culture or validated molecular methods according to site; species identification is important in invasive disease. Budding yeast and pseudohyphae support a Candida-like fungal description but do not alone prove C. albicans.",
+  "caution":"Candida is handled as a separate fungal pathway. Do not force it into bacterial Gram-positive / Gram-negative logic; morphology alone cannot establish species or distinguish colonisation from disease."
+ }
+}
+
+def render_morphology_study_profile(name):
+    """Render a full offline microbiology teaching profile in the morphology page."""
+    profile = MORPHOLOGY_STUDY_PROFILES[name]
+    st.markdown(f"#### {profile['heading']}")
+    st.markdown(f"**Taxonomic group:** {profile['taxon']} \n**Genus:** {profile['genus']} \n**Family:** {profile['family']}")
+    st.markdown(f"**Microscopic morphology** \n{profile['morphology']}")
+    st.markdown(f"**Important microbiological characteristics** \n{profile['characteristics']}")
+    st.markdown("**Pathogenesis — conceptual sequence**")
+    for i, step in enumerate(profile['pathogenesis'], 1):
+        st.markdown(f"{i}. {step}")
+    st.markdown(f"**Diseases caused / associated** \n{profile['diseases']}")
+    st.markdown(f"**Transmission** \n{profile['transmission']}")
+    st.markdown(f"**Prevention and control** \n{profile['prevention']}")
+    st.markdown(f"**Laboratory diagnosis and confirmation** \n{profile['diagnosis']}")
+    st.info(profile['caution'])
+
+
+def morphology_focus_class(organism):
+    """Map cloud labels to one of the six permitted morphology study classes."""
+    if not organism:
+        return None
+    name = str(organism).strip().lower().replace("_", " ").replace("-", " ")
+    name = " ".join(name.split())
+    if name in {"staphylococcus", "staphylococcus spp", "staphylococcus aureus", "staphylococcus epidermidis", "s aureus", "s epidermidis", "staph aureus"}:
+        return "Staphylococcus"
+    if name in {"streptococcus", "streptococcus spp", "streptococcus pyogenes", "s pyogenes"}:
+        return "Streptococcus"
+    if name in {"streptococcus pneumoniae", "s pneumoniae", "pneumococcus", "pneumococci"}:
+        return "Streptococcus pneumoniae"
+    if name in {"escherichia coli", "e coli", "ecoli"}:
+        return "Escherichia coli"
+    if name in {"neisseria gonorrhoeae", "n gonorrhoeae", "gonococcus", "gonococci"}:
+        return "Neisseria gonorrhoeae"
+    if name in {"candida albicans", "c albicans"}:
+        return "Candida albicans"
+    return None
+
 # Recognise common scientific names when they appear in curated folder paths.
 _ORGANISM_ALIASES = {
     "staphylococcus aureus": "Staphylococcus aureus", "s aureus": "Staphylococcus aureus", "staph aureus": "Staphylococcus aureus",
@@ -723,7 +855,7 @@ def _cloud_manifest_labels(inventory,s3,bucket):
 
 @st.cache_data(ttl=3600,show_spinner=False)
 def get_cloud_morphology_reference_index():
-    """Build a balanced morphology index from labelled microscopy images only."""
+    """Build a balanced reference index restricted to the six study organisms."""
     cfg=st.secrets["hf_s3"]
     s3=cloud_s3_client()
     inventory=get_cloud_inventory()
@@ -737,16 +869,19 @@ def get_cloud_morphology_reference_index():
         if any(token in low for token in ("crystal_violet","crystal-violet","crystal violet","crystalviolet","biofilm","confocal","cv_images","cv-images","biovolume")):
             continue
         meta=manifest.get(key.lower()) or manifest.get(Path(key).name.lower()) or {}
-        organism=meta.get("organism") or organism_from_cloud_key(key)
+        raw_organism=meta.get("organism") or organism_from_cloud_key(key)
+        focus_class=morphology_focus_class(raw_organism)
+        if not focus_class:
+            continue
         modality=(meta.get("modality","")+" "+meta.get("stain","")).lower()
         if any(t in modality for t in ("crystal violet","confocal","biofilm","fluorescence","electron microscopy")):
             continue
-        if organism and organism in ORGANISM_PROFILES:
-            labelled.setdefault(organism,[]).append(rec)
+        labelled.setdefault(focus_class,[]).append(rec)
+
     output=[]
     max_per_class=12
-    for organism,items in sorted(labelled.items()):
-        items=sorted(items,key=lambda x:x["key"])
+    for organism in MORPHOLOGY_FOCUS_ORGANISMS:
+        items=sorted(labelled.get(organism,[]),key=lambda x:x["key"])
         if len(items)>max_per_class:
             idx=np.linspace(0,len(items)-1,max_per_class,dtype=int)
             items=[items[int(i)] for i in idx]
@@ -758,7 +893,8 @@ def get_cloud_morphology_reference_index():
                     output.append({"organism":organism,"vector":feat["vector"],"shape_label":feat["shape_label"]})
             except Exception:
                 continue
-    return output,sorted(labelled.keys())
+    found_classes=[name for name in MORPHOLOGY_FOCUS_ORGANISMS if labelled.get(name)]
+    return output,found_classes
 
 def _morphology_compatible(profile,group,gram,arrangement,observed_shape):
     if group=="Bacterium" and profile["group"]!="Bacterium": return False
@@ -802,7 +938,8 @@ def compare_morphology_to_cloud(upload_bytes,group,gram,arrangement):
     candidates=[]
     unprofiled=[]
     for name in cloud_classes:
-        profile=ORGANISM_PROFILES.get(name)
+        profile_name=MORPHOLOGY_CLASS_PROFILE.get(name)
+        profile=ORGANISM_PROFILES.get(profile_name) if profile_name else None
         if not profile:
             unprofiled.append(name); continue
         if not _morphology_compatible(profile,group,gram,arrangement,query["shape_label"]):
@@ -811,8 +948,7 @@ def compare_morphology_to_cloud(upload_bytes,group,gram,arrangement):
             continue
         distances=[float(np.linalg.norm(q-v)) for v in grouped[name]]
         distance=float(np.median(distances))
-        focus_names=set(MAIN_ORGANISMS)
-        candidates.append({"name":name,"distance":distance,"focus":name in focus_names,"fit":"Closer morphology alignment" if distance<=0.35 else "Partial morphology alignment" if distance<=0.70 else "Weak morphology alignment","morphology":profile["morphology"],"gram":profile["gram"],"arrangement":profile["arrangement"],"reason":f"The class is present in the cloud dataset and is compatible with the selected stain and morphology filters. Its reference morphology profile was compared with the uploaded image ({len(grouped[name])} reference images).","information":profile["information"]})
+        candidates.append({"name":name,"distance":distance,"focus":True,"fit":"Closer morphology alignment" if distance<=0.35 else "Partial morphology alignment" if distance<=0.70 else "Weak morphology alignment","morphology":profile["morphology"],"gram":profile["gram"],"arrangement":profile["arrangement"],"reason":f"This is one of the six permitted study classes and is compatible with the selected stain and morphology filters. Its reference morphology profile was compared with the uploaded image ({len(grouped[name])} reference images).","information":profile["information"]})
     candidates.sort(key=lambda x:x["distance"])
     # Do not show raw numeric similarity or pretend it is a probability.
     candidates=candidates[:8]
@@ -1343,8 +1479,8 @@ elif page == "Crystal Violet Analysis":
 
 # -------------------- MICROSCOPY & MORPHOLOGY --------------------
 elif page == "Microscopy & Morphology":
-    st.title("Microscopy & Morphology · Dataset-wide organism differential")
-    st.write("Upload a microscopy image to describe its visible cell morphology and compare its morphology profile with labelled organism classes represented in the private cloud dataset.")
+    st.title("Microscopy & Morphology · Focus Organism Identification")
+    st.write("Upload a microscopy image to describe its visible morphology and compare it only with the six selected study organisms in the private cloud dataset.")
     st.warning("This is a non-AI research screening tool. It cannot confirm an organism or replace culture, biochemical, molecular or other validated identification methods. Gram reaction and arrangement must be checked against the stained slide.")
 
     with db() as con:
@@ -1409,10 +1545,29 @@ elif page == "Microscopy & Morphology":
             else:
                 st.caption(f"Image-derived arrangement hint: {morphology['arrangement_hint']}")
 
-            st.subheader("3 · Compare against the labelled cloud dataset")
-            st.caption("The stain estimate is applied first. Gram-positive bacterial slides are compared only with Gram-positive bacterial classes; Gram-negative slides only with Gram-negative bacterial classes. Fungal preparations are handled separately from bacterial Gram groups. The comparison is balanced by organism class and ranks candidates by measured morphology fit—not by a preselected example organism. Matched filenames are never displayed.")
-            if st.button("Compare with compatible cloud organism classes",type="primary",key="morph_run_dataset_v3"):
-                with st.spinner("Building a balanced morphology reference index from the cloud dataset…"):
+            # Display the relevant organism teaching profiles for the selected branch.
+            if organism_group == "Fungus / yeast":
+                study_names = ["Candida albicans"]
+                branch_label = "Fungal pathway"
+            elif organism_group == "Bacterium" and gram == "Gram-positive":
+                study_names = ["Staphylococcus", "Streptococcus", "Streptococcus pneumoniae"]
+                branch_label = "Gram-positive pathway"
+            elif organism_group == "Bacterium" and gram == "Gram-negative":
+                study_names = ["Neisseria gonorrhoeae", "Escherichia coli"]
+                branch_label = "Gram-negative pathway"
+            else:
+                study_names = list(MORPHOLOGY_STUDY_PROFILES.keys())
+                branch_label = "Study profiles — select / confirm a stain pathway to narrow this list"
+            st.subheader("3 · Microbiology study guide")
+            st.caption(f"{branch_label} · Educational profiles are built into this app and available offline.")
+            for study_name in study_names:
+                with st.expander(MORPHOLOGY_STUDY_PROFILES[study_name]["heading"], expanded=(len(study_names)==1)):
+                    render_morphology_study_profile(study_name)
+
+            st.subheader("4 · Compare against the labelled cloud dataset")
+            st.caption("Study algorithm: blue/purple → Gram-positive → Staphylococcus (clusters), Streptococcus (chains), or S. pneumoniae (lancet-shaped diplococci); pink/red → Gram-negative → N. gonorrhoeae (kidney-shaped diplococci) or E. coli (bacilli); fungal preparation → C. albicans (budding yeast / pseudohyphae). Only these six classes are eligible for cloud comparison. Other cloud organisms are ignored and remain stored unchanged.")
+            if st.button("Compare with the six study organisms",type="primary",key="morph_run_dataset_v3"):
+                with st.spinner("Building a reference index for the six permitted study organisms…"):
                     cloud_result=compare_morphology_to_cloud(raw,organism_group,gram,arrangement)
                 st.session_state["morph_dataset_result_v3"]=cloud_result
                 st.session_state["morph_dataset_signature_v3"]=(uploaded.name,len(raw),gram,arrangement,organism_group)
@@ -1422,7 +1577,7 @@ elif page == "Microscopy & Morphology":
             current_signature=(uploaded.name,len(raw),gram,arrangement,organism_group)
             if result and signature==current_signature:
                 st.markdown("### Most compatible organism candidates")
-                st.caption("Candidates are filtered by specimen/stain group, then ranked by image-derived shape descriptors against balanced labelled cloud references. Core project organisms are highlighted but are not automatically ranked first. This is a non-AI morphology differential, not a species diagnosis.")
+                st.caption("Candidates are first restricted to your six-organism study algorithm, then filtered by stain group and morphology and ranked against labelled cloud references. This is a non-AI morphology comparison, not a species diagnosis.")
                 if result.get("error"):
                     st.error(result["error"])
                 else:
@@ -1446,7 +1601,7 @@ elif page == "Microscopy & Morphology":
             elif result and signature!=current_signature:
                 st.info("Your slide observations changed. Run the comparison again to update the organism differential.")
 
-            st.subheader("4 · Save microscopy observation")
+            st.subheader("5 · Save microscopy observation")
             candidate_names=(result.get("candidate_names",[]) if result and signature==current_signature else [])
             save_options=list(dict.fromkeys(["Unknown / unidentified organism"]+MAIN_ORGANISMS+candidate_names))
             with st.form("morph_save_dataset_v3",clear_on_submit=False):
