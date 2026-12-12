@@ -913,113 +913,41 @@ def _workbench_live_scene(lab_name, idx):
     return f'<svg viewBox="0 0 820 220" style="width:100%;height:auto"><rect x="15" y="12" width="790" height="195" rx="20" fill="#f4f8fb" stroke="#d5e2e9"/><text x="40" y="43" font-size="14" font-weight="800" fill="#31536a">MICROSCOPE360 · LIVE PRACTICAL WORKSPACE</text><rect x="250" y="65" width="320" height="105" rx="16" fill="#e1edf3" stroke="#7896a7" stroke-width="3"/><text x="410" y="125" text-anchor="middle" font-size="20" font-weight="800" fill="#31536a">SIMULATION ACTIVE</text></svg>'
 
 
-def _workbench_3d_object_art(oid, label, active=False, lab_name=""):
-    """Original vector apparatus drawings for the isometric virtual bench."""
-    stroke = "#176078" if active else "#597789"
-    glass = "#e8f7fb" if active else "#f5fbfd"
-    accent = "#8b5cc7" if ("Gram" in lab_name and oid in {"crystal","iodine","decolorizer","safranin"}) else "#35a7a0"
-    shapes = {
-      "slide": '<rect x="-37" y="-9" width="74" height="18" rx="4" fill="#dff3f6" stroke="'+stroke+'" stroke-width="2"/><rect x="-21" y="-5" width="42" height="10" rx="3" fill="#a9c9d4"/><circle cx="-9" cy="0" r="2" fill="#7651a5"/><circle cx="0" cy="0" r="2" fill="#7651a5"/><circle cx="9" cy="0" r="2" fill="#7651a5"/>',
-      "saline": '<path d="M-15 -34 L15 -34 L15 -23 L23 -14 L23 27 Q23 34 15 34 H-15 Q-23 34 -23 27 V-14 L-15 -23Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-19 7 H19 V27 Q19 30 14 30 H-14 Q-19 30 -19 27Z" fill="#9fd6e2" opacity=".9"/>',
-      "crystal": '<path d="M-13 -35 H13 V-24 L22 -14 V26 Q22 33 14 33 H-14 Q-22 33 -22 26 V-14 L-13 -24Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-18 4 H18 V26 Q18 29 13 29 H-13 Q-18 29 -18 26Z" fill="#7650ad"/><rect x="-9" y="-42" width="18" height="8" rx="2" fill="#d7e8ee" stroke="'+stroke+'" stroke-width="2"/>',
-      "iodine": '<path d="M-13 -35 H13 V-24 L22 -14 V26 Q22 33 14 33 H-14 Q-22 33 -22 26 V-14 L-13 -24Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-18 4 H18 V26 Q18 29 13 29 H-13 Q-18 29 -18 26Z" fill="#b58a42"/><rect x="-9" y="-42" width="18" height="8" rx="2" fill="#d7e8ee" stroke="'+stroke+'" stroke-width="2"/>',
-      "decolorizer": '<path d="M-13 -35 H13 V-24 L22 -14 V26 Q22 33 14 33 H-14 Q-22 33 -22 26 V-14 L-13 -24Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-18 8 H18 V26 Q18 29 13 29 H-13 Q-18 29 -18 26Z" fill="#b9dce5"/><rect x="-9" y="-42" width="18" height="8" rx="2" fill="#d7e8ee" stroke="'+stroke+'" stroke-width="2"/>',
-      "safranin": '<path d="M-13 -35 H13 V-24 L22 -14 V26 Q22 33 14 33 H-14 Q-22 33 -22 26 V-14 L-13 -24Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-18 4 H18 V26 Q18 29 13 29 H-13 Q-18 29 -18 26Z" fill="#df7c9d"/><rect x="-9" y="-42" width="18" height="8" rx="2" fill="#d7e8ee" stroke="'+stroke+'" stroke-width="2"/>',
-      "rack": '<path d="M-38 -20 H38 M-34 -20 V20 H34 V-20 M-27 -13 V15 M0 -13 V15 M27 -13 V15" fill="none" stroke="'+stroke+'" stroke-width="4"/><path d="M-31 -11 Q-31 18 -22 18 Q-13 18 -13 -11 M-4 -11 Q-4 18 5 18 Q14 18 14 -11 M23 -11 Q23 18 32 18" fill="#dff3f6" stroke="#6b99a8" stroke-width="2"/>',
-      "burner": '<rect x="-25" y="13" width="50" height="12" rx="5" fill="#8199a6" stroke="'+stroke+'" stroke-width="2"/><path d="M0 12 C-20 -4 -8 -18 0 -36 C8 -18 20 -4 0 12Z" fill="#f49b48" stroke="#cf6b32" stroke-width="2"/><path d="M0 7 C-8 -2 -3 -10 0 -18 C5 -9 9 -1 0 7Z" fill="#ffe18a"/>',
-      "loop": '<path d="M-31 25 L24 -25" stroke="#6b8794" stroke-width="6" stroke-linecap="round"/><ellipse cx="29" cy="-29" rx="9" ry="6" transform="rotate(-42 29 -29)" fill="none" stroke="#6b8794" stroke-width="3"/><path d="M-34 29 L-24 19" stroke="#b5cbd3" stroke-width="3"/>',
-      "wash": '<path d="M-12 -32 H12 V-23 L20 -14 V27 Q20 33 13 33 H-13 Q-20 33 -20 27 V-14 L-12 -23Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-8 -38 H8 V-31 H-8Z M8 -35 L26 -42" fill="none" stroke="'+stroke+'" stroke-width="4"/><path d="M-16 8 H16 V26 H-16Z" fill="#a8dce9"/>',
-      "microscope": '<path d="M-16 -34 L0 -43 L17 -11 L2 -3Z" fill="#c5dce4" stroke="'+stroke+'" stroke-width="3"/><path d="M2 -3 Q38 10 22 37 Q12 51 -15 35" fill="none" stroke="'+stroke+'" stroke-width="10" stroke-linecap="round"/><path d="M-32 38 H38 M-8 38 V46 M-25 46 H28" stroke="'+stroke+'" stroke-width="5" stroke-linecap="round"/><circle cx="-7" cy="-38" r="5" fill="#8bb6c5"/>',
-      "plate": '<ellipse cx="0" cy="4" rx="39" ry="25" fill="#f5e7c7" stroke="'+stroke+'" stroke-width="3"/><ellipse cx="0" cy="-1" rx="35" ry="21" fill="#fff5df" stroke="#bda879" stroke-width="2"/><path d="M-29 1 Q-12 -13 4 0 T29 1" fill="none" stroke="#c7a56b" stroke-width="2"/>',
-      "discs": '<circle cx="-18" cy="0" r="12" fill="#fff" stroke="'+stroke+'" stroke-width="2"/><circle cx="13" cy="-7" r="12" fill="#fff" stroke="'+stroke+'" stroke-width="2"/><circle cx="17" cy="17" r="12" fill="#fff" stroke="'+stroke+'" stroke-width="2"/>',
-      "cycler": '<rect x="-35" y="-27" width="70" height="55" rx="8" fill="#cbdce4" stroke="'+stroke+'" stroke-width="3"/><rect x="-24" y="-16" width="48" height="20" rx="3" fill="#183b50"/><rect x="-20" y="9" width="40" height="10" rx="3" fill="#6db5c1"/>',
-      "gel": '<rect x="-34" y="-23" width="68" height="46" rx="6" fill="#d9e8f5" stroke="'+stroke+'" stroke-width="3"/><path d="M-22 -10 V12 M-8 -10 V12 M6 -10 V12 M20 -10 V12" stroke="#7956a8" stroke-width="4"/>',
-      "pipette": '<path d="M-28 -25 L20 23" stroke="#7da9b7" stroke-width="9" stroke-linecap="round"/><path d="M-33 -30 L-22 -19 M17 20 L26 29" stroke="'+stroke+'" stroke-width="3"/><path d="M20 23 L28 31" stroke="#4e8ba1" stroke-width="2"/>',
-      "precipitin": '<path d="M-34 0 Q0 -32 34 0 M-30 9 Q0 -17 30 9" fill="none" stroke="#c49b55" stroke-width="4"/>',
-      "egg": '<path d="M0 -38 C-37 -38 -42 30 0 38 C42 30 37 -38 0 -38Z" fill="#fff1cf" stroke="'+stroke+'" stroke-width="3"/><ellipse cx="0" cy="7" rx="13" ry="17" fill="#e9bd65"/>',
-      "plate": '<ellipse cx="0" cy="4" rx="39" ry="25" fill="#f5e7c7" stroke="'+stroke+'" stroke-width="3"/><ellipse cx="0" cy="-1" rx="35" ry="21" fill="#fff5df" stroke="#bda879" stroke-width="2"/>',
-      "roi": '<rect x="-32" y="-22" width="64" height="44" rx="5" fill="none" stroke="#d99c34" stroke-width="4" stroke-dasharray="6 4"/>',
-      "mask": '<rect x="-34" y="-22" width="68" height="44" rx="5" fill="#202d38" stroke="'+stroke+'" stroke-width="2"/><path d="M-30 13 Q-12 -18 3 3 T30 -8 V19 H-30Z" fill="#f8f8f5"/>',
-      "plate": '<ellipse cx="0" cy="4" rx="39" ry="25" fill="#f5e7c7" stroke="'+stroke+'" stroke-width="3"/><ellipse cx="0" cy="-1" rx="35" ry="21" fill="#fff5df" stroke="#bda879" stroke-width="2"/>',
-    }
-    art = shapes.get(oid)
-    if art is None:
-        # Universal non-emoji lab apparatus silhouette: a labelled reagent vial.
-        art = '<path d="M-13 -31 H13 V-20 L22 -10 V25 Q22 32 14 32 H-14 Q-22 32 -22 25 V-10 L-13 -20Z" fill="'+glass+'" stroke="'+stroke+'" stroke-width="3"/><path d="M-17 7 H17 V25 H-17Z" fill="'+accent+'" opacity=".8"/><rect x="-9" y="-38" width="18" height="8" rx="2" fill="#d7e8ee" stroke="'+stroke+'" stroke-width="2"/>'
-    glow = '<ellipse cx="0" cy="43" rx="36" ry="7" fill="#1a5268" opacity=".13"/>'
-    return glow + art
-
-
-def _workbench_isometric_scene(lab_name, idx, cfg):
-    """One unified illustrated 3D-style bench: equipment is drawn on the bench, not cards."""
-    objs = cfg["objects"]
-    positions = ([(90,145),(256,145),(422,145),(588,145),(754,145),(920,145),
-                  (170,330),(337,330),(505,330),(673,330),(840,330)]
-                 if len(objs) > 10 else
-                 [(125,145),(315,145),(505,145),(695,145),(885,145),
-                  (125,330),(315,330),(505,330),(695,330),(885,330)])
-    parts=[]
-    for j,(obj, pos) in enumerate(zip(objs, positions)):
-        oid, _symbol, label, desc = obj
-        x,y=pos
-        active=(oid==cfg["targets"][idx])
-        fill="#e8f8f6" if active else "#f8fbfd"
-        edge="#0e9f91" if active else "#9db4c0"
-        stroke_width = 3 if active else 1.8
-        status_color = "#087f73" if active else "#8297a2"
-        status_label = "CURRENT ACTION" if active else "AVAILABLE"
-        active_outline = '<rect x="-84" y="-22" width="168" height="120" rx="12" fill="none" stroke="#16a394" stroke-width="2.5" stroke-dasharray="5 4"/>' if active else ""
-        object_art = _workbench_3d_object_art(oid, label, active, lab_name)
-        parts.append(
-            f'<g transform="translate({x} {y})">'
-            '<path d="M-78 48 L-60 60 L60 60 L78 48 L60 35 L-60 35Z" fill="#8aa8b5" opacity=".18"/>'
-            f'<path d="M-82 -5 L-65 -19 L65 -19 L82 -5 L65 48 L-65 48Z" fill="{fill}" stroke="{edge}" stroke-width="{stroke_width}"/>'
-            '<path d="M-82 -5 L-65 -19 L65 -19 L82 -5" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/>'
-            f'<g transform="translate(0 9) scale(.78)">{object_art}</g>'
-            f'<text x="0" y="75" text-anchor="middle" font-size="13" font-weight="800" fill="#24475a">{html.escape(label)}</text>'
-            f'<text x="0" y="91" text-anchor="middle" font-size="9" font-weight="800" fill="{status_color}">{status_label}</text>'
-            f'{active_outline}</g>'
-        )
-    # Build the SVG from ordinary strings rather than a multiline f-string.
-    # This avoids parser ambiguity in hosted Python environments.
-    scene = [
-        '<svg viewBox="0 0 1010 470" role="img" aria-label="Isometric microbiology laboratory bench with selectable apparatus" style="width:100%;height:auto;display:block">',
-        '<defs><linearGradient id="labWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fcff"/><stop offset="1" stop-color="#e9f2f6"/></linearGradient><linearGradient id="benchTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dceaf0"/><stop offset="1" stop-color="#b7cdd7"/></linearGradient><filter id="benchShadow"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#31566a" flood-opacity=".18"/></filter></defs>',
-        '<rect width="1010" height="470" rx="20" fill="url(#labWall)"/>',
-        '<path d="M0 300 L1010 300 L1010 470 L0 470Z" fill="#edf3f6"/>',
-        '<path d="M25 25 H985" stroke="#d6e4eb" stroke-width="2"/>',
-        '<text x="34" y="49" font-size="12" font-weight="900" letter-spacing="2" fill="#557789">MICROSCOPE360 · VIRTUAL LABORATORY</text>',
-        '<text x="975" y="49" text-anchor="end" font-size="11" font-weight="800" fill="#0d827b">CHECKPOINT {0:02d} / 10</text>'.format(idx + 1),
-        '<path d="M30 78 L980 78 L955 425 L55 425Z" fill="url(#benchTop)" stroke="#8eaab7" stroke-width="2" filter="url(#benchShadow)"/>',
-        '<path d="M55 425 L955 425 L935 450 L75 450Z" fill="#7897a5" opacity=".75"/>',
-        '<path d="M55 425 L75 450 M955 425 L935 450" stroke="#587887" stroke-width="3"/>',
-        ''.join(parts),
-        '<text x="505" y="459" text-anchor="middle" font-size="10" fill="#527181">Use workspace arrow keys to choose apparatus, then confirm.</text>',
-        '</svg>'
-    ]
-    return ''.join(scene)
-
-
 def render_practical_workbench(lab_name, idx, state_key):
-    """Render a single isometric workspace and arrow-key-operated apparatus selector."""
+    # Draw a keyboard-accessible apparatus bench and stage-aware animated specimen.
     cfg = WORKBENCH_CONFIG.get(lab_name)
     if not cfg:
         return None
     target = cfg["targets"][idx]
     result = cfg["result_labels"][idx]
-    st.markdown(f"""<div style="background:linear-gradient(115deg,#102b46,#164e63 58%,#0f766e);padding:17px 21px;border-radius:18px;color:white;margin:8px 0 12px;box-shadow:0 12px 28px rgba(15,45,65,.18)">
+    st.markdown(f'''<div style="background:linear-gradient(115deg,#102b46,#164e63 58%,#0f766e);padding:20px 22px;border-radius:20px;color:white;margin:8px 0 14px;box-shadow:0 12px 28px rgba(15,45,65,.18)">
       <div style="font-size:10px;letter-spacing:.18em;font-weight:900;color:#a5f3fc">MICROSCOPE360 · INTERACTIVE PRACTICAL</div>
-      <div style="font-size:24px;font-weight:900;margin-top:4px">{html.escape(cfg['title'])}</div>
-      <div style="font-size:13px;color:#dbeafe;margin-top:4px">{html.escape(cfg['subtitle'])}</div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><span style="background:#fef3c7;color:#78350f;padding:6px 11px;border-radius:30px;font-size:11px;font-weight:900">CHECKPOINT {idx+1:02d}/10</span><span style="background:rgba(255,255,255,.13);padding:6px 11px;border-radius:30px;font-size:11px">Live specimen state: {html.escape(result)}</span></div>
-    </div>""", unsafe_allow_html=True) st.markdown(f"""<div style="background:#f7fbfd;border:1px solid #cbdde5;border-radius:20px;padding:8px;box-shadow:0 12px 30px rgba(24,55,75,.08)">{_workbench_isometric_scene(lab_name,idx,cfg)}</div>""", unsafe_allow_html=True) st.markdown(f"""<div style="margin:12px 0 8px;padding:12px 15px;background:linear-gradient(90deg,#e9f7f7,#f3f8fc);border:1px solid #c9e4e4;border-radius:14px"><div style="font-size:11px;font-weight:900;letter-spacing:.12em;color:#17616a">LIVE SPECIMEN / EXPERIMENT RESULT</div><div style="font-size:13px;color:#315568;margin:4px 0 0">The central experiment display changes as each correct apparatus action is completed.</div></div>""", unsafe_allow_html=True) st.markdown(_workbench_live_scene(lab_name,idx), unsafe_allow_html=True) labels=[(o[0],o[2]) for o in cfg["objects"]] id_to_label={oid:label for oid,label in labels} nav_key=state_key+"_workspace_nav" # Streamlit's native radio control supports keyboard arrow navigation when focused. # Its visible labels act as a compact control strip for the illustrated bench. st.markdown("#### Workspace navigation")
-    st.caption("Click the selector once, then use ← / → (or ↑ / ↓) to move between apparatus. Press Enter/Space to confirm your highlighted choice.")
-    chosen=st.radio("Select apparatus in workspace",[oid for oid,_ in labels],
-        format_func=lambda oid:id_to_label.get(oid,oid),horizontal=True,
-        key=nav_key,label_visibility="collapsed")
-    if st.button("Use selected apparatus · Enter",key=state_key+f"_confirm_{idx}",type="primary",use_container_width=True):
-        return chosen
-    return None
+      <div style="font-size:25px;font-weight:900;margin-top:5px">{html.escape(cfg['title'])}</div>
+      <div style="font-size:13px;color:#dbeafe;margin-top:5px">{html.escape(cfg['subtitle'])}</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:15px;flex-wrap:wrap"><span style="background:#fef3c7;color:#78350f;padding:6px 11px;border-radius:30px;font-size:11px;font-weight:900">CHECKPOINT {idx+1:02d}/10</span><span style="background:rgba(255,255,255,.13);padding:6px 11px;border-radius:30px;font-size:11px">Choose the correct apparatus item</span></div>
+    </div>''', unsafe_allow_html=True)
+    st.markdown(f'''<div style="background:#fff;border:1px solid #dbe5ed;border-radius:18px;padding:10px 12px 4px;margin-bottom:12px;box-shadow:0 8px 24px rgba(25,55,80,.06)">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 6px 8px"><b style="font-size:12px;color:#173b5b;letter-spacing:.08em">LIVE EXPERIMENT VIEW</b><span style="font-size:11px;color:#0f766e;font-weight:800">Stage {idx+1} · {html.escape(result)}</span></div>
+      {_workbench_live_scene(lab_name, idx)}
+    </div>''', unsafe_allow_html=True)
+    st.markdown('''<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 2px 8px"><b style="color:#183b56;font-size:13px">AVAILABLE EQUIPMENT & MATERIALS</b><span style="font-size:11px;color:#64748b">Mouse or keyboard selection</span></div>''', unsafe_allow_html=True)
+    clicked = None
+    cols = st.columns(4)
+    for n, (oid, symbol, label, desc) in enumerate(cfg["objects"]):
+        with cols[n % 4]:
+            is_target = oid == target
+            border = "#0f9f8f" if is_target else "#d5e0e9"
+            bg = "linear-gradient(145deg,#ffffff,#e9f7f5)" if is_target else "linear-gradient(145deg,#ffffff,#f3f7fb)"
+            st.markdown(f'''<div style="min-height:126px;background:{bg};border:1.8px solid {border};border-radius:15px 15px 8px 8px;padding:8px 10px 6px;text-align:center;box-shadow:0 4px 12px rgba(25,55,80,.06)">
+              {_workbench_object_svg(lab_name, oid, idx)}
+              <div style="font-size:12px;font-weight:900;color:#173b5b;margin-top:1px">{html.escape(label)}</div>
+              <div style="font-size:10px;color:#718096;min-height:24px;margin-top:3px">{html.escape(desc)}</div>
+              <div style="font-size:9px;color:{'#0f766e' if is_target else '#9aa9b6'};font-weight:900;margin-top:2px">{'CURRENT ACTION' if is_target else 'AVAILABLE'}</div>
+            </div>''', unsafe_allow_html=True)
+            if st.button(f"Select {label}", key=f"{state_key}_bench_{idx}_{oid}", use_container_width=True):
+                clicked = oid
+    st.caption("Keyboard controls: use Tab to focus an apparatus button, then press Enter or Space to select it. The same action works with a mouse click.")
+    return clicked
 
 def render_morphology_reference_atlas(organism_names=None):
     selected=[x for x in MORPHOLOGY_REFERENCE_ATLAS if organism_names is None or x["organism"] in organism_names]
