@@ -9,3 +9,4 @@ google-genai>=1.0.0
 groq>=0.9.0
 opencv-python-headless
 boto3
+streamlit-image-coordinates
